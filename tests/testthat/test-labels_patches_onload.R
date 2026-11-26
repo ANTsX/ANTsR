@@ -127,3 +127,24 @@ test_that("ants.deterministic option is set on load", {
   ANTsR:::.onLoad("", "ANTsR")
   expect_false(getOption("ants.deterministic"))
 })
+
+test_that("masked patch extraction uses the same order as unmasked 'all'", {
+  # with an all-ones mask, masked extraction must give the patches in the
+  # order reconstructImageFromPatches() consumes them (last index fastest,
+  # as ANTsPy's np.where), so nonconstant data round-trips
+  img <- as.antsImage(matrix(as.numeric(1:36), 6, 6))
+  full <- as.antsImage(matrix(1, 6, 6))
+  for (ps in list(c(1, 3), c(3, 3), c(2, 3))) {
+    allp <- extractImagePatches(img, ps, "all", 1)
+    masked <- extractImagePatches(img, ps, 1000, maskImage = full,
+      randomize = FALSE)
+    expect_equal(length(masked), length(allp), info = toString(ps))
+    expect_equal(masked, allp, info = toString(ps))
+  }
+  img3 <- as.antsImage(array(as.numeric(1:(4 * 5 * 3)), c(4, 5, 3)))
+  full3 <- as.antsImage(array(1, c(4, 5, 3)))
+  allp <- extractImagePatches(img3, c(1, 3, 2), "all", 1)
+  masked <- extractImagePatches(img3, c(1, 3, 2), 1000, maskImage = full3,
+    randomize = FALSE)
+  expect_equal(masked, allp)
+})

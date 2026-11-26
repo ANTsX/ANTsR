@@ -200,6 +200,11 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
       # each patch must have a masked voxel at its midPatchIndex.
 
       maskIndices <- which( maskArray != 0, arr.ind = TRUE )
+      # which() lists the first index fastest; order the patches with the
+      # last index fastest instead, as ANTsPy's np.where() and as
+      # reconstructImageFromPatches() consumes them
+      maskIndices <- maskIndices[do.call( order,
+        unname( as.data.frame( maskIndices ) ) ), , drop = FALSE]
 
       shiftedMaskIndices <- maskIndices
       removeIndices <- c()
@@ -474,6 +479,11 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
       # each patch must have a masked voxel at its midPatchIndex.
 
       maskIndices <- which( maskArray != 0, arr.ind = TRUE )
+      # which() lists the first index fastest; order the patches with the
+      # last index fastest instead, as ANTsPy's np.where() and as
+      # reconstructImageFromPatches() consumes them
+      maskIndices <- maskIndices[do.call( order,
+        unname( as.data.frame( maskIndices ) ) ), , drop = FALSE]
 
       shiftedMaskIndices <- maskIndices
       removeIndices <- c()
