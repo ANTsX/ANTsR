@@ -121,3 +121,12 @@ test_that("native failures raise an error instead of returning the input", {
     "antsApplyTransforms failed"
   )
 })
+
+test_that("double moving images keep their values", {
+  d <- antsImageClone(as.antsImage(matrix(13, 20, 20)), "double")
+  tx <- tempfile(fileext = ".mat")
+  on.exit(unlink(tx))
+  writeAntsrTransform(createAntsrTransform(dimension = 2), tx)
+  out <- antsApplyTransforms(makeImage(c(5, 5), 0), d, tx)
+  expect_true(all(as.array(out) == 13))
+})

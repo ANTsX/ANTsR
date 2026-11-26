@@ -208,6 +208,11 @@ antsApplyTransforms <- function(
           return(mergeChannels(warped))
         }
       }
+      # the native call runs in float (--float 1), so a double image must be
+      # converted first; its buffer would otherwise be read as float values
+      if (moving@pixeltype == "double") {
+        moving <- antsImageClone(moving, "float")
+      }
       warpedmovout <- antsImageClone(moving)
       m <- moving
       if ((moving@dimension == 4) & (fixed@dimension == 3) &
