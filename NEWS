@@ -8,12 +8,18 @@
   zero-length result or sets nothing, as before; it will be an error in a
   future version. To select a whole dimension, leave the index missing
   (`img[, 1]`).
-* FIX: `img[i, ] <- number` and `img[, j] <- number` now work. Only an array
-  value was accepted, so a plain number failed with "object of type 'S4' is
-  not subsettable".
+* FIX: `img[i, ] <- number` and `img[, j] <- number` (and `img3[, j, ] <-
+  number` for 3D images) now work. Only an array value was accepted, so a
+  plain number failed with "object of type 'S4' is not subsettable".
+* API: bracket assignment with numeric indices needs one subscript per image
+  dimension, as for an R array: `img3[, 2, ] <- 1`, not `img3[, 2] <- 1`.
+  The wrong number of subscripts is now an error ("incorrect number of
+  subscripts"); it used to warn and set nothing, or fail. Reading is
+  unchanged: `img3[, 2]` still returns every slice.
 * FIX: `antsSetPixels()` fills in a missing `k` / `l` with the whole
-  dimension, as `getPixels()` does, so `img3[, 2] <- 1` sets every slice
-  instead of warning that the indices don't match the image.
+  dimension, as `getPixels()` does, so `antsSetPixels(img3, 1, 1, value = 9)`
+  sets every slice instead of warning that the indices don't match the
+  image.
 
 * MAINT: requires ANTsRCore >= 0.8.5, where the raw Rcpp bindings
   `fastMarchingExtension`, `robustMatrixTransform` and `antsImageMutualInformation`

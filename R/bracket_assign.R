@@ -2,6 +2,19 @@
 # standardGeneric for "[<-" defined from package "base"
 # function (x, i, j, ..., value)
 
+# Bracket assignment with numeric indices must give one subscript per image
+# dimension, as for an R array: img3[, 2, ] <- v, not img3[, 2] <- v (which
+# would silently overwrite a whole plane). Reading (img3[, 2]) is unchanged.
+# nargs() in a `[<-` method counts x, value and every subscript, empty or not.
+.check_assign_subscripts <- function(x, nsubscripts) {
+  ndim <- length(dim(x))
+  if (nsubscripts != ndim) {
+    stop("incorrect number of subscripts: a ", ndim, "D image needs ", ndim,
+         " (e.g. img[", paste(rep("", ndim), collapse = ", "), "] <- value), got ",
+         nsubscripts, call. = FALSE)
+  }
+}
+
 #' @rdname brackets
 #' @aliases [<-,antsImage,NULL-method
 setMethod(
@@ -184,6 +197,7 @@ setMethod(
     value = "numeric"
   ),
   definition = function(x, i, j, ..., value) {
+    .check_assign_subscripts(x, nargs() - 2L)
     temp <- antsSetPixels(x, i, j, ..., value = value)
     return(temp)
   }
@@ -206,6 +220,7 @@ setMethod(
     value = "numeric"
   ),
   definition = function(x, i, j, ..., value) {
+    .check_assign_subscripts(x, nargs() - 2L)
     temp <- antsSetPixels(x, i, j, ..., value = value)
     return(temp)
   }
@@ -222,6 +237,7 @@ setMethod(
     value = "numeric"
   ),
   definition = function(x, i, j, ..., value) {
+    .check_assign_subscripts(x, nargs() - 2L)
     temp <- antsSetPixels(x, i, j, ..., value = value)
     return(temp)
   }
@@ -239,6 +255,7 @@ setMethod(
     value = "numeric"
   ),
   definition = function(x, i, j, ..., value) {
+    .check_assign_subscripts(x, nargs() - 2L)
     temp <- antsSetPixels(x, i, j, ..., value = value)
     return(temp)
   }
@@ -259,6 +276,7 @@ setMethod(
     value = "array"
   ),
   definition = function(x, i, j, ..., value) {
+    .check_assign_subscripts(x, nargs() - 2L)
     j <- seq(dim(x)[2])
     temp <- antsSetPixels(x, i, j, ..., value = value)
     return(temp)
@@ -280,6 +298,7 @@ setMethod(
     value = "array"
   ),
   definition = function(x, i, j, ..., value) {
+    .check_assign_subscripts(x, nargs() - 2L)
     i <- seq(dim(x)[1])
     temp <- antsSetPixels(x, i, j, ..., value = value)
     return(temp)
@@ -301,6 +320,7 @@ setMethod(
     value = "numeric"
   ),
   definition = function(x, i, j, ..., value) {
+    .check_assign_subscripts(x, nargs() - 2L)
     j <- seq(dim(x)[2])
     temp <- antsSetPixels(x, i, j, ..., value = value)
     return(temp)
@@ -322,6 +342,7 @@ setMethod(
     value = "numeric"
   ),
   definition = function(x, i, j, ..., value) {
+    .check_assign_subscripts(x, nargs() - 2L)
     i <- seq(dim(x)[1])
     temp <- antsSetPixels(x, i, j, ..., value = value)
     return(temp)

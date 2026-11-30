@@ -235,12 +235,37 @@ test_that("assigning a number to a missing index fills the whole dimension", {
 
   a3 <- array(0, c(3, 4, 5))
   img3 <- as.antsImage(a3)
-  img3[, 2] <- 1
+  img3[, 2, ] <- 1
   a3[, 2, ] <- 1
   expect_equal(as.array(img3), a3)
+  img3[2, , 4] <- 3
+  a3[2, , 4] <- 3
+  expect_equal(as.array(img3), a3)
+  # antsSetPixels() fills in a missing k, as getPixels() does
   antsSetPixels(img3, 1, 1, value = 9)
   a3[1, 1, ] <- 9
   expect_equal(as.array(img3), a3)
+})
+
+test_that("bracket assignment needs one subscript per image dimension", {
+  a3 <- array(0, c(3, 4, 5))
+  img3 <- as.antsImage(a3)
+  # as for an R array; img3[, 2] <- 1 would silently overwrite a whole plane
+  expect_error(img3[, 2] <- 1, "incorrect number of subscripts: a 3D image needs 3")
+  expect_error(img3[1, 2] <- 1, "incorrect number of subscripts")
+  expect_error(img3[1, ] <- 1, "incorrect number of subscripts")
+  expect_error(img3[, 2] <- array(1, c(3, 1)), "incorrect number of subscripts")
+  expect_error(img3[1, 2, 3, 4] <- 1, "incorrect number of subscripts")
+  expect_equal(as.array(img3), a3)
+
+  img <- makeImage(c(4, 5), 0)
+  expect_error(img[5] <- 1, "incorrect number of subscripts: a 2D image needs 2")
+  expect_error(img[1, 2, 1] <- 1, "incorrect number of subscripts")
+  expect_true(all(as.array(img) == 0))
+
+  # reading with fewer subscripts still returns the trailing dimensions
+  img3 <- as.antsImage(array(1:60, c(3, 4, 5)))
+  expect_equal(c(img3[2, 3]), c(array(1:60, c(3, 4, 5))[2, 3, ]))
 })
 
 test_that("assigning through an empty index is deprecated and sets nothing", {
