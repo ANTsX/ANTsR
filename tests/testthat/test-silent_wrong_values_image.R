@@ -599,30 +599,71 @@ test_that("antsApplyTransformsToPoints rejects unreadable or mismatched transfor
   unlink(c(bad, t3, badwarp, t2))
 })
 
-test_that("unreadable point transforms give an R error, not a crash", {
-  skip_on_cran()
-  # run in a separate R process: before the fix this segfaulted
-  bad <- tempfile(fileext = ".mat")
-  writeLines("not a transform", bad)
+# Run `code` (which must assign `r`) in a separate R process, so a crash in
+# native code fails the test instead of the test run; returns its output
+.int_runIsolated <- function(code) {
   script <- tempfile(fileext = ".R")
-  # deparse() quotes paths safely (Windows paths contain backslashes), and
+  on.exit(unlink(script))
   # the library paths are set in the script because system2(env = ) is
   # ignored on Windows
   writeLines(c(
     sprintf(".libPaths(%s)", paste(deparse(.libPaths()), collapse = "")),
     "suppressMessages(library(ANTsR))",
-    sprintf("r <- try(antsApplyTransformsToPoints(2, data.frame(x = 1, y = 2), %s), silent = TRUE)",
-      deparse(normalizePath(bad, winslash = "/"))),
-    "cat(if (inherits(r, 'try-error')) 'RECOVERABLE' else 'NO-ERROR')"
+    code,
+    "cat(if (inherits(r, 'try-error') || identical(r, NA)) 'RECOVERABLE' else 'NO-ERROR')"
   ), script)
-  out <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
+  suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
     c("--vanilla", shQuote(script)),
     stdout = TRUE, stderr = TRUE
   ))
-  info <- paste(out, collapse = "\n")
-  expect_null(attr(out, "status"), info = info)
-  expect_true(any(grepl("RECOVERABLE", out)), info = info)
-  unlink(c(bad, script))
+}
+
+test_that("unreadable images and transforms give an R error, not a crash", {
+  skip_on_cran()
+  # deparse() quotes paths safely (Windows paths contain backslashes)
+  q <- function(f) deparse(normalizePath(f, winslash = "/"))
+  badmat <- tempfile(fileext = ".mat")
+  badnrrd <- tempfile(fileext = ".nrrd")
+  badmha <- tempfile(fileext = ".mha")
+  for (f in c(badmat, badnrrd, badmha)) writeLines("not an image", f)
+  # a 3D displacement field used with dim = 2
+  w3 <- tempfile(fileext = ".nrrd")
+  antsImageWrite(mergeChannels(list(makeImage(c(4, 4, 4), 1),
+    makeImage(c(4, 4, 4), 2), makeImage(c(4, 4, 4), 3))), w3)
+  pts <- "data.frame(x = 1, y = 2)"
+  cases <- c(
+    mat = sprintf("r <- try(antsApplyTransformsToPoints(2, %s, %s), silent = TRUE)", pts, q(badmat)),
+    nrrd = sprintf("r <- try(antsApplyTransformsToPoints(2, %s, %s), silent = TRUE)", pts, q(badnrrd)),
+    mha = sprintf("r <- try(antsApplyTransformsToPoints(2, %s, %s), silent = TRUE)", pts, q(badmha)),
+    field3d = sprintf("r <- try(antsApplyTransformsToPoints(2, %s, %s), silent = TRUE)", pts, q(w3)),
+    read = sprintf("r <- try(antsImageRead(%s, dimension = 2), silent = TRUE)", q(badnrrd))
+  )
+  for (case in names(cases)) {
+    out <- .int_runIsolated(cases[[case]])
+    info <- paste(c(case, out), collapse = "\n")
+    expect_null(attr(out, "status"), info = info)
+    expect_true(any(grepl("RECOVERABLE", out)), info = info)
+  }
+  unlink(c(badmat, badnrrd, badmha, w3))
+})
+
+test_that("a truncated NIfTI displacement field is an error, not the identity", {
+  pts <- data.frame(x = 1, y = 2)
+  fld <- mergeChannels(list(makeImage(c(10, 10), 1), makeImage(c(10, 10), 2)))
+  w <- tempfile(fileext = ".nii")
+  antsImageWrite(fld, w)
+  expect_equal(unlist(antsApplyTransformsToPoints(2, pts, w)), c(x = 2, y = 4))
+  # keep the 352-byte header, drop the voxel data
+  hdr <- readBin(w, "raw", 352)
+  tr <- tempfile(fileext = ".nii")
+  writeBin(hdr, tr)
+  expect_error(antsApplyTransformsToPoints(2, pts, tr), "truncated")
+  trgz <- tempfile(fileext = ".nii.gz")
+  con <- gzfile(trgz, "wb")
+  writeBin(c(hdr, raw(100)), con)
+  close(con)
+  expect_error(antsApplyTransformsToPoints(2, pts, trgz), "truncated")
+  unlink(c(w, tr, trgz))
 })
 
 test_that("round() keeps NA and Math uses double for unsigned int images", {

@@ -15,9 +15,10 @@ are the ones most likely to change your results.
   an error. New `precision = c("float", "double")` (double is kept for a
   double antsImage of points). It errors when there are fewer coordinate
   columns than `dim` or the native call fails, instead of returning the input.
-  Transforms are checked in R first: an unreadable transform file, a corrupt
-  NIfTI displacement field, or a transform whose dimension differs from `dim`
-  gives an error (an unreadable `.mat` crashed R, and a 3D transform was
+  Transforms are checked in R first: an unreadable transform or displacement
+  field, a truncated NIfTI displacement field, or a transform whose dimension
+  differs from `dim` gives an error (an unreadable `.mat` or `.nrrd` crashed
+  R, a truncated field was applied as the identity, and a 3D transform was
   silently applied to 2D points).
 * FIX: `antsRegistration()` now honours `samplingPercentage` for `Rigid`,
   `Affine`, `Similarity`, `Translation`, `QuickRigid`, `DenseRigid` and
@@ -80,7 +81,8 @@ are the ones most likely to change your results.
   non-zero and the mask matches `level`, as ANTsPy (a single level ignored
   `binarize`; several levels set 1 where the image was 0).
 * FIX: `antsImageRead(file, dimension = )` keeps the file's components
-  (multi-channel images were read as scalar images with wrong values).
+  (multi-channel images were read as scalar images with wrong values); a file
+  ITK cannot read still returns `NA`.
   `iMath()` errors clearly for listed but unimplemented operations.
 
 ### Patches and cropping

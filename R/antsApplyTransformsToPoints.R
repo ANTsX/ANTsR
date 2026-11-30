@@ -194,8 +194,11 @@ antsApplyTransformsToPoints <- function(
 # Check that a transform file can be read and has dimension `dim` before it
 # reaches native code. Linear and composite transforms are read with
 # readAntsrTransform(), which raises an R error for unreadable files.
-# Displacement fields are images; ITK's header reader can crash on a corrupt
-# NIfTI file, so its header is checked in R first.
+# Displacement fields are images: ANTsRCore's header reader crashes R on a
+# file whose format ITK cannot identify, so ITK first reads the field, and a
+# NIfTI field must hold all the voxel data its header
+# describes (ITK reads a truncated one without error, and the native code then
+# applies it as the identity).
 .int_checkPointTransform <- function(file, dim) {
   isImage <- grepl("\\.(nii|nii\\.gz|nrrd|nhdr|mha|mhd)$", file,
     ignore.case = TRUE)
@@ -210,11 +213,27 @@ antsApplyTransformsToPoints <- function(
     }
     return(invisible(TRUE))
   }
-  if (grepl("\\.nii(\\.gz)?$", file, ignore.case = TRUE) &&
-    !.int_isNiftiFile(file)) {
-    stop("cannot read displacement field '", file, "': not a NIfTI file",
+  if (grepl("\\.nii(\\.gz)?$", file, ignore.case = TRUE)) {
+    nifti <- .int_niftiDataSize(file)
+    if (is.null(nifti)) {
+      stop("cannot read displacement field '", file, "': not a NIfTI file",
+        call. = FALSE)
+    }
+    if (nifti$available < nifti$expected) {
+      stop("cannot read displacement field '", file, "': the file is ",
+        "truncated (", nifti$available, " of ", nifti$expected, " bytes)",
+        call. = FALSE)
+    }
+  }
+  # make sure ITK can read the file before asking for its header. It is read
+  # as a 4D scalar image: ANTsRCore can crash reading a file into an image of
+  # lower dimension than the file's
+  img <- try(ANTsRCore::AntsImageRead(file, "float", 4L, 1L), silent = TRUE)
+  if (inherits(img, "try-error")) {
+    stop("cannot read displacement field '", file, "': ITK cannot read it",
       call. = FALSE)
   }
+  rm(img)
   hdr <- tryCatch(antsImageHeaderInfo(file), error = function(e) {
     stop("cannot read displacement field '", file, "': ",
       conditionMessage(e), call. = FALSE)
@@ -227,18 +246,52 @@ antsApplyTransformsToPoints <- function(
   invisible(TRUE)
 }
 
-# A NIfTI-1 or NIfTI-2 header starts with its size (348 or 540), in either
-# byte order; gzfile() reads both compressed and plain files
-.int_isNiftiFile <- function(file) {
+# For a NIfTI-1 or NIfTI-2 file (plain or gzipped, either byte order), the
+# number of bytes its header says the file holds (data offset + voxel data)
+# and the number it actually holds, up to that. NULL if it is not NIfTI.
+.int_niftiDataSize <- function(file) {
   con <- gzfile(file, "rb")
   on.exit(close(con))
-  raw4 <- tryCatch(readBin(con, "raw", 4), error = function(e) raw(0))
-  if (length(raw4) < 4) {
-    return(FALSE)
+  hdr <- tryCatch(readBin(con, "raw", 540), error = function(e) raw(0))
+  if (length(hdr) < 348) {
+    return(NULL)
   }
-  sizes <- c(
-    readBin(raw4, "integer", size = 4, endian = "little"),
-    readBin(raw4, "integer", size = 4, endian = "big")
-  )
-  any(sizes %in% c(348L, 540L))
+  endian <- NULL
+  for (e in c("little", "big")) {
+    if (readBin(hdr[1:4], "integer", size = 4, endian = e) %in% c(348L, 540L)) {
+      endian <- e
+    }
+  }
+  if (is.null(endian)) {
+    return(NULL)
+  }
+  int <- function(bytes, size) {
+    readBin(bytes, "integer", n = length(bytes) / size, size = size,
+      endian = endian)
+  }
+  if (readBin(hdr[1:4], "integer", size = 4, endian = endian) == 348L) {
+    dims <- int(hdr[41:56], 2)
+    bitpix <- int(hdr[73:74], 2)
+    offset <- readBin(hdr[109:112], "numeric", size = 4, endian = endian)
+  } else {
+    if (length(hdr) < 540) {
+      return(NULL)
+    }
+    bitpix <- int(hdr[15:16], 2)
+    dims <- int(hdr[17:80], 8)
+    offset <- int(hdr[169:176], 8)
+  }
+  n <- dims[1]
+  if (is.na(n) || n < 1 || n > 7 || any(dims[2:(n + 1)] < 1) || bitpix < 1) {
+    return(NULL)
+  }
+  expected <- offset + prod(as.numeric(dims[2:(n + 1)])) * bitpix / 8
+  available <- length(hdr)
+  while (available < expected) {
+    chunk <- tryCatch(readBin(con, "raw", min(2^24, expected - available)),
+      error = function(e) raw(0))
+    if (length(chunk) == 0) break
+    available <- available + length(chunk)
+  }
+  list(expected = expected, available = min(available, expected))
 }

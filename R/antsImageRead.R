@@ -36,16 +36,10 @@ antsImageRead <- function(filename, dimension = NULL, pixeltype = "float") {
       1) {
       stop("'dimension' argument must be of class 'numeric' and have length 1")
     }
-    # the number of components still comes from the header
-    imageInfo <- tryCatch(
-      antsImageHeaderInfo(filename),
-      error = function(e) {
-        return(NA)
-      }
-    )
-    if (!any(is.na(imageInfo))) {
-      components <- imageInfo$nComponents
-    }
+    # the number of components still comes from the header, but it is read
+    # only after ITK has read the file: ANTsRCore's header reader crashes R
+    # on a file whose format ITK cannot identify
+    components <- NULL
   } else {
     if (file.access(filename, 4) == -1) {
       stop(paste("image is not readable, check permissions to", filename))
@@ -67,12 +61,29 @@ antsImageRead <- function(filename, dimension = NULL, pixeltype = "float") {
     stop("only images of dimensions 2,3,4 are supported")
   }
 
+  headerComponents <- is.null(components)
   rval <- try(
     ANTsRCore::AntsImageRead(
       filename, pixeltype,
-      dimension, components
+      dimension, if (headerComponents) 1 else components
     )
   )
+  if (headerComponents && !inherits(rval, "try-error")) {
+    imageInfo <- tryCatch(
+      antsImageHeaderInfo(filename),
+      error = function(e) {
+        return(NA)
+      }
+    )
+    if (!any(is.na(imageInfo)) && imageInfo$nComponents > 1) {
+      rval <- try(
+        ANTsRCore::AntsImageRead(
+          filename, pixeltype,
+          dimension, imageInfo$nComponents
+        )
+      )
+    }
+  }
   if (inherits(rval, "try-error")) {
     rval <- NA
   } else {
