@@ -5,8 +5,9 @@
 #' @param img antsImage to correct
 #' @param downsampleFactor integer e.g. 4 downsample by a factor of 4
 #' @param ... not used
-#' @return antsImage. If ANTs fails, the input image is returned
-#'   uncorrected with a warning.
+#' @return the corrected image, as a float antsImage (other pixel types are
+#'   converted to float before correction). If ANTs reports a failure, an
+#'   uncorrected float copy of the input is returned with a warning.
 #' @author Shrinidhi KL
 #' @examples
 #'
@@ -24,7 +25,7 @@ n3BiasFieldCorrection <- function(img, downsampleFactor, ...) {
   pp <- ANTsRCore::N3BiasFieldCorrection(.int_antsProcessArguments(args))
   # ANTs catches its own exceptions here, prints "Exception caught." and
   # returns non-zero, leaving outimg as an unchanged copy of img.
-  if (!identical(as.integer(pp), 0L)) {
+  if (!identical(pp, 0L)) {
     warning(
       "N3 bias field correction failed (ANTs returned ", pp,
       "); the image was returned uncorrected.",

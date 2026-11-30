@@ -14,8 +14,9 @@ n3BiasFieldCorrection(img, downsampleFactor, ...)
 \item{...}{not used}
 }
 \value{
-antsImage. If ANTs fails, the input image is returned
-uncorrected with a warning.
+the corrected image, as a float antsImage (other pixel types are
+converted to float before correction). If ANTs reports a failure, an
+uncorrected float copy of the input is returned with a warning.
 }
 \description{
 Perform N3 bias field correction on the given image
