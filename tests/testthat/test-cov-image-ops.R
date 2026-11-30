@@ -191,8 +191,10 @@ test_that("bracket subsetting and getPixels", {
   expect_equal(img[a > 15], 16:20)
   expect_error(img["a"], "logical")
   expect_equal(getPixels(img, 1:2, 1), matrix(a[1:2, 1]))
-  expect_length(getPixels(img, NULL, 1), 0)
-  expect_length(getPixels(img, 1, NULL), 0)
+  expect_error(getPixels(img, NULL, 1), "index for dimension 1 is empty")
+  expect_error(getPixels(img, 1, NULL), "index for dimension 2 is empty")
+  expect_error(img[NULL, 1], "is empty")
+  expect_error(img[1, NULL], "is empty")
   expect_error(getPixels(img, "a", 1), "indices")
   expect_error(getPixels(img, 1, "b"), "indices")
 
@@ -201,7 +203,7 @@ test_that("bracket subsetting and getPixels", {
   expect_equal(c(img3[2, 3, 4]), a3[2, 3, 4])
   expect_equal(c(img3[1:2, 1:2, 1]), c(a3[1:2, 1:2, 1]))
   expect_equal(c(img3[2, 3]), c(a3[2, 3, ]))
-  expect_length(getPixels(img3, 1, 1, NULL), 0)
+  expect_error(getPixels(img3, 1, 1, NULL), "index for dimension 3 is empty")
   expect_equal(c(getPixels(img3, 1, 1)), c(a3[1, 1, ]))
   expect_error(getPixels(img3, 1, 1, "a"), "indices")
   expect_equal(dim(img3[, , 2]), c(3, 4, 1))
@@ -210,9 +212,39 @@ test_that("bracket subsetting and getPixels", {
   img4 <- as.antsImage(a4)
   expect_equal(c(img4[1, 2, 3, 4]), a4[1, 2, 3, 4])
   expect_equal(c(getPixels(img4, 1, 1, 1)), c(a4[1, 1, 1, ]))
-  expect_length(getPixels(img4, 1, 1, 1, NULL), 0)
+  expect_error(getPixels(img4, 1, 1, 1, NULL), "index for dimension 4 is empty")
   expect_error(getPixels(img4, 1, 1, 1, "z"), "indices")
   expect_equal(c(img4[1, 1]), c(a4[1, 1, , ]))
+})
+
+test_that("assigning a number to a missing index fills the whole dimension", {
+  a <- array(0, c(4, 5))
+  img <- as.antsImage(a)
+  img[2, ] <- 5
+  a[2, ] <- 5
+  expect_equal(as.array(img), a)
+  img[, 3] <- 7
+  a[, 3] <- 7
+  expect_equal(as.array(img), a)
+  expect_equal(img[, 3], matrix(a[, 3]))
+  expect_equal(img[2, ], matrix(a[2, ], nrow = 1))
+
+  a3 <- array(0, c(3, 4, 5))
+  img3 <- as.antsImage(a3)
+  img3[, 2] <- 1
+  a3[, 2, ] <- 1
+  expect_equal(as.array(img3), a3)
+  antsSetPixels(img3, 1, 1, value = 9)
+  a3[1, 1, ] <- 9
+  expect_equal(as.array(img3), a3)
+})
+
+test_that("assigning through an empty index is an error", {
+  img <- makeImage(c(4, 5), 0)
+  expect_error(img[NULL, 1] <- 5, "index for dimension 1 is empty")
+  expect_error(img[1, NULL] <- 5, "index for dimension 2 is empty")
+  expect_error(antsSetPixels(img, integer(0), 1, value = 5), "is empty")
+  expect_true(all(as.array(img) == 0))
 })
 
 test_that("bracket assignment and antsSetPixels", {

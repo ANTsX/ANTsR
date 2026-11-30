@@ -285,3 +285,45 @@ setMethod(
     return(temp)
   }
 )
+
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,numeric,missing,numeric-method
+#' @examples
+#' fi <- antsImageRead(getANTsRData("r16"))
+#' fi[1, ] <- 10
+setMethod(
+  f = "[<-",
+  signature(
+    x = "antsImage",
+    i = "numeric",
+    j = "missing",
+    value = "numeric"
+  ),
+  definition = function(x, i, j, ..., value) {
+    j <- seq(dim(x)[2])
+    temp <- antsSetPixels(x, i, j, ..., value = value)
+    return(temp)
+  }
+)
+
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,missing,numeric,numeric-method
+#' @examples
+#' fi <- antsImageRead(getANTsRData("r16"))
+#' fi[, 1] <- 10
+setMethod(
+  f = "[<-",
+  signature(
+    x = "antsImage",
+    i = "missing",
+    j = "numeric",
+    value = "numeric"
+  ),
+  definition = function(x, i, j, ..., value) {
+    i <- seq(dim(x)[1])
+    temp <- antsSetPixels(x, i, j, ..., value = value)
+    return(temp)
+  }
+)

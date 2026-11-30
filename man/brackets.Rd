@@ -27,6 +27,8 @@
 \alias{[<-,antsImage,NULL,numeric,numeric-method}
 \alias{[<-,antsImage,numeric,missing,array-method}
 \alias{[<-,antsImage,missing,numeric,array-method}
+\alias{[<-,antsImage,numeric,missing,numeric-method}
+\alias{[<-,antsImage,missing,numeric,numeric-method}
 \alias{[,antsImage,NULL,ANY,ANY-method}
 \alias{[,antsImage,antsImage,ANY,ANY-method}
 \alias{[,ANY,antsImage,ANY,ANY-method}
@@ -81,6 +83,10 @@
 \S4method{[}{antsImage,numeric,missing,array}(x, i, j, ...) <- value
 
 \S4method{[}{antsImage,missing,numeric,array}(x, i, j, ...) <- value
+
+\S4method{[}{antsImage,numeric,missing,numeric}(x, i, j, ...) <- value
+
+\S4method{[}{antsImage,missing,numeric,numeric}(x, i, j, ...) <- value
 
 \S4method{[}{antsImage,NULL,ANY,ANY}(x, i, j, ..., drop = TRUE)
 
@@ -180,6 +186,10 @@ fi <- antsImageRead(getANTsRData("r16"))
 fi[1, ] <- array(10, dim = dim(fi[1, ]))
 fi <- antsImageRead(getANTsRData("r16"))
 fi[, 1] <- array(10, dim = dim(fi[, 1]))
+fi <- antsImageRead(getANTsRData("r16"))
+fi[1, ] <- 10
+fi <- antsImageRead(getANTsRData("r16"))
+fi[, 1] <- 10
 fi <- antsImageRead(getANTsRData("r16"))
 fi[, 1]
 fi[, 2:5]

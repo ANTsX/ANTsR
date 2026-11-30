@@ -16,8 +16,8 @@
 getPixels <- function(x, i = NA, j = NA, k = NA, l = NA) {
   lst <- NULL
   if (length(i) != 1 || !is.na(i)) {
-    if (is.null(i)) {
-      lst <- c(lst, list(integer(0)))
+    if (length(i) == 0) {
+      stop("index for dimension 1 is empty; leave it missing to select the whole dimension")
     } else if (inherits(i, "integer") || inherits(i, "numeric")) {
       lst <- c(lst, list(i))
     } else {
@@ -26,8 +26,8 @@ getPixels <- function(x, i = NA, j = NA, k = NA, l = NA) {
   }
 
   if (length(j) != 1 || !is.na(j)) {
-    if (is.null(j)) {
-      lst <- c(lst, list(integer(0)))
+    if (length(j) == 0) {
+      stop("index for dimension 2 is empty; leave it missing to select the whole dimension")
     } else if (inherits(j, "integer") || inherits(j, "numeric")) {
       lst <- c(lst, list(j))
     } else {
@@ -50,8 +50,8 @@ getPixels <- function(x, i = NA, j = NA, k = NA, l = NA) {
   }
 
   if (length(k) != 1 || !is.na(k)) {
-    if (is.null(k)) {
-      lst <- c(lst, list(integer(0)))
+    if (length(k) == 0) {
+      stop("index for dimension 3 is empty; leave it missing to select the whole dimension")
     } else if (inherits(k, "integer") || inherits(k, "numeric")) {
       lst <- c(lst, list(k))
     } else {
@@ -60,8 +60,8 @@ getPixels <- function(x, i = NA, j = NA, k = NA, l = NA) {
   }
 
   if (length(l) != 1 || !is.na(l)) {
-    if (is.null(l)) {
-      lst <- c(lst, list(integer(0)))
+    if (length(l) == 0) {
+      stop("index for dimension 4 is empty; leave it missing to select the whole dimension")
     } else if (inherits(l, "integer") || inherits(l, "numeric")) {
       lst <- c(lst, list(l))
     } else {
@@ -222,9 +222,18 @@ antsSetDirection <- function(x, direction) {
 #' @export
 antsSetPixels <- function(x, i = NA, j = NA, k = NA, l = NA, value) {
   lst <- NULL
+  # as in getPixels(): a missing index selects the whole dimension
+  dx <- dim(x)
+  ndim <- length(dx)
+  if (ndim > 2 && missing(k)) {
+    k <- seq(dx[3])
+  }
+  if (ndim > 3 && missing(l)) {
+    l <- seq(dx[4])
+  }
   if (length(i) != 1 || !is.na(i)) {
-    if (is.null(i)) {
-      lst <- c(lst, list(integer(0)))
+    if (length(i) == 0) {
+      stop("index for dimension 1 is empty; leave it missing to select the whole dimension")
     } else if (inherits(i, "integer") || inherits(i, "numeric")) {
       lst <- c(lst, list(i))
     } else {
@@ -233,8 +242,8 @@ antsSetPixels <- function(x, i = NA, j = NA, k = NA, l = NA, value) {
   }
 
   if (length(j) != 1 || !is.na(j)) {
-    if (is.null(j)) {
-      lst <- c(lst, list(integer(0)))
+    if (length(j) == 0) {
+      stop("index for dimension 2 is empty; leave it missing to select the whole dimension")
     } else if (inherits(j, "integer") || inherits(j, "numeric")) {
       lst <- c(lst, list(j))
     } else {
@@ -243,8 +252,8 @@ antsSetPixels <- function(x, i = NA, j = NA, k = NA, l = NA, value) {
   }
 
   if (length(k) != 1 || !is.na(k)) {
-    if (is.null(k)) {
-      lst <- c(lst, list(integer(0)))
+    if (length(k) == 0) {
+      stop("index for dimension 3 is empty; leave it missing to select the whole dimension")
     } else if (inherits(k, "integer") || inherits(k, "numeric")) {
       lst <- c(lst, list(k))
     } else {
@@ -253,8 +262,8 @@ antsSetPixels <- function(x, i = NA, j = NA, k = NA, l = NA, value) {
   }
 
   if (length(l) != 1 || !is.na(l)) {
-    if (is.null(l)) {
-      lst <- c(lst, list(integer(0)))
+    if (length(l) == 0) {
+      stop("index for dimension 4 is empty; leave it missing to select the whole dimension")
     } else if (inherits(l, "integer") || inherits(l, "numeric")) {
       lst <- c(lst, list(l))
     } else {
