@@ -605,18 +605,23 @@ test_that("unreadable point transforms give an R error, not a crash", {
   bad <- tempfile(fileext = ".mat")
   writeLines("not a transform", bad)
   script <- tempfile(fileext = ".R")
+  # deparse() quotes paths safely (Windows paths contain backslashes), and
+  # the library paths are set in the script because system2(env = ) is
+  # ignored on Windows
   writeLines(c(
+    sprintf(".libPaths(%s)", paste(deparse(.libPaths()), collapse = "")),
     "suppressMessages(library(ANTsR))",
-    sprintf("r <- try(antsApplyTransformsToPoints(2, data.frame(x = 1, y = 2), '%s'), silent = TRUE)", bad),
+    sprintf("r <- try(antsApplyTransformsToPoints(2, data.frame(x = 1, y = 2), %s), silent = TRUE)",
+      deparse(normalizePath(bad, winslash = "/"))),
     "cat(if (inherits(r, 'try-error')) 'RECOVERABLE' else 'NO-ERROR')"
   ), script)
   out <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
-    c("--vanilla", script),
-    stdout = TRUE, stderr = TRUE,
-    env = paste0("R_LIBS=", paste(.libPaths(), collapse = .Platform$path.sep))
+    c("--vanilla", shQuote(script)),
+    stdout = TRUE, stderr = TRUE
   ))
-  expect_null(attr(out, "status"))
-  expect_true(any(grepl("RECOVERABLE", out)))
+  info <- paste(out, collapse = "\n")
+  expect_null(attr(out, "status"), info = info)
+  expect_true(any(grepl("RECOVERABLE", out)), info = info)
   unlink(c(bad, script))
 })
 

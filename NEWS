@@ -2,9 +2,9 @@
 
 ## Development version
 
-Version 0.7.0. Many functions that silently returned wrong values are fixed,
-so results change for existing code; the `BREAKING` entries below are the
-ones most likely to change your results.
+This release (0.7.0) fixes many functions that silently returned wrong
+values, so results change for existing code; the `BREAKING` entries below
+are the ones most likely to change your results.
 
 ### Registration and transforms
 
