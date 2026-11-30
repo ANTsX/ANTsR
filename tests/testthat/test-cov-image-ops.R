@@ -191,10 +191,12 @@ test_that("bracket subsetting and getPixels", {
   expect_equal(img[a > 15], 16:20)
   expect_error(img["a"], "logical")
   expect_equal(getPixels(img, 1:2, 1), matrix(a[1:2, 1]))
-  expect_error(getPixels(img, NULL, 1), "index for dimension 1 is empty")
-  expect_error(getPixels(img, 1, NULL), "index for dimension 2 is empty")
-  expect_error(img[NULL, 1], "is empty")
-  expect_error(img[1, NULL], "is empty")
+  # an empty index is deprecated; it still selects no voxels
+  expect_warning(getPixels(img, NULL, 1), "dimension 1 .*deprecated", class = "deprecatedWarning")
+  expect_length(suppressWarnings(getPixels(img, NULL, 1)), 0)
+  expect_length(suppressWarnings(getPixels(img, 1, NULL)), 0)
+  expect_warning(img[NULL, 1], "deprecated")
+  expect_warning(img[1, NULL], "dimension 2 .*deprecated")
   expect_error(getPixels(img, "a", 1), "indices")
   expect_error(getPixels(img, 1, "b"), "indices")
 
@@ -203,7 +205,8 @@ test_that("bracket subsetting and getPixels", {
   expect_equal(c(img3[2, 3, 4]), a3[2, 3, 4])
   expect_equal(c(img3[1:2, 1:2, 1]), c(a3[1:2, 1:2, 1]))
   expect_equal(c(img3[2, 3]), c(a3[2, 3, ]))
-  expect_error(getPixels(img3, 1, 1, NULL), "index for dimension 3 is empty")
+  expect_length(suppressWarnings(getPixels(img3, 1, 1, NULL)), 0)
+  expect_warning(getPixels(img3, 1, 1, NULL), "dimension 3 .*deprecated")
   expect_equal(c(getPixels(img3, 1, 1)), c(a3[1, 1, ]))
   expect_error(getPixels(img3, 1, 1, "a"), "indices")
   expect_equal(dim(img3[, , 2]), c(3, 4, 1))
@@ -212,7 +215,8 @@ test_that("bracket subsetting and getPixels", {
   img4 <- as.antsImage(a4)
   expect_equal(c(img4[1, 2, 3, 4]), a4[1, 2, 3, 4])
   expect_equal(c(getPixels(img4, 1, 1, 1)), c(a4[1, 1, 1, ]))
-  expect_error(getPixels(img4, 1, 1, 1, NULL), "index for dimension 4 is empty")
+  expect_length(suppressWarnings(getPixels(img4, 1, 1, 1, NULL)), 0)
+  expect_warning(getPixels(img4, 1, 1, 1, NULL), "dimension 4 .*deprecated")
   expect_error(getPixels(img4, 1, 1, 1, "z"), "indices")
   expect_equal(c(img4[1, 1]), c(a4[1, 1, , ]))
 })
@@ -239,11 +243,15 @@ test_that("assigning a number to a missing index fills the whole dimension", {
   expect_equal(as.array(img3), a3)
 })
 
-test_that("assigning through an empty index is an error", {
+test_that("assigning through an empty index is deprecated and sets nothing", {
   img <- makeImage(c(4, 5), 0)
-  expect_error(img[NULL, 1] <- 5, "index for dimension 1 is empty")
-  expect_error(img[1, NULL] <- 5, "index for dimension 2 is empty")
-  expect_error(antsSetPixels(img, integer(0), 1, value = 5), "is empty")
+  expect_warning(img[NULL, 1] <- 5, "dimension 1 .*deprecated", class = "deprecatedWarning")
+  expect_warning(img[1, NULL] <- 5, "dimension 2 .*deprecated")
+  expect_warning(
+    res <- antsSetPixels(img, integer(0), 1, value = 5),
+    "deprecated"
+  )
+  expect_true(is.antsImage(res))
   expect_true(all(as.array(img) == 0))
 })
 

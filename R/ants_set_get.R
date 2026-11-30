@@ -1,3 +1,18 @@
+# An empty index (img[NULL, 1], getPixels(img, NULL, 1)) selects no voxels.
+# It is deprecated: it gave a zero-length result (or set nothing) silently,
+# which is almost always a mistake for img[, 1].
+.warn_empty_index <- function(dimension) {
+  warning(warningCondition(
+    paste0(
+      "an empty index for dimension ", dimension, " (e.g. img[NULL, 1]) ",
+      "selects no voxels; this is deprecated and will be an error in a ",
+      "future version of ANTsR. Leave the index missing (img[, 1]) to ",
+      "select the whole dimension."
+    ),
+    class = "deprecatedWarning"
+  ))
+}
+
 #' Get Pixels
 #'
 #' Get pixel values from an 'antsImage'.
@@ -17,7 +32,8 @@ getPixels <- function(x, i = NA, j = NA, k = NA, l = NA) {
   lst <- NULL
   if (length(i) != 1 || !is.na(i)) {
     if (length(i) == 0) {
-      stop("index for dimension 1 is empty; leave it missing to select the whole dimension")
+      .warn_empty_index(1)
+      lst <- c(lst, list(integer(0)))
     } else if (inherits(i, "integer") || inherits(i, "numeric")) {
       lst <- c(lst, list(i))
     } else {
@@ -27,7 +43,8 @@ getPixels <- function(x, i = NA, j = NA, k = NA, l = NA) {
 
   if (length(j) != 1 || !is.na(j)) {
     if (length(j) == 0) {
-      stop("index for dimension 2 is empty; leave it missing to select the whole dimension")
+      .warn_empty_index(2)
+      lst <- c(lst, list(integer(0)))
     } else if (inherits(j, "integer") || inherits(j, "numeric")) {
       lst <- c(lst, list(j))
     } else {
@@ -51,7 +68,8 @@ getPixels <- function(x, i = NA, j = NA, k = NA, l = NA) {
 
   if (length(k) != 1 || !is.na(k)) {
     if (length(k) == 0) {
-      stop("index for dimension 3 is empty; leave it missing to select the whole dimension")
+      .warn_empty_index(3)
+      lst <- c(lst, list(integer(0)))
     } else if (inherits(k, "integer") || inherits(k, "numeric")) {
       lst <- c(lst, list(k))
     } else {
@@ -61,7 +79,8 @@ getPixels <- function(x, i = NA, j = NA, k = NA, l = NA) {
 
   if (length(l) != 1 || !is.na(l)) {
     if (length(l) == 0) {
-      stop("index for dimension 4 is empty; leave it missing to select the whole dimension")
+      .warn_empty_index(4)
+      lst <- c(lst, list(integer(0)))
     } else if (inherits(l, "integer") || inherits(l, "numeric")) {
       lst <- c(lst, list(l))
     } else {
@@ -222,6 +241,7 @@ antsSetDirection <- function(x, direction) {
 #' @export
 antsSetPixels <- function(x, i = NA, j = NA, k = NA, l = NA, value) {
   lst <- NULL
+  empty <- FALSE
   # as in getPixels(): a missing index selects the whole dimension
   dx <- dim(x)
   ndim <- length(dx)
@@ -233,7 +253,8 @@ antsSetPixels <- function(x, i = NA, j = NA, k = NA, l = NA, value) {
   }
   if (length(i) != 1 || !is.na(i)) {
     if (length(i) == 0) {
-      stop("index for dimension 1 is empty; leave it missing to select the whole dimension")
+      .warn_empty_index(1)
+      empty <- TRUE
     } else if (inherits(i, "integer") || inherits(i, "numeric")) {
       lst <- c(lst, list(i))
     } else {
@@ -243,7 +264,8 @@ antsSetPixels <- function(x, i = NA, j = NA, k = NA, l = NA, value) {
 
   if (length(j) != 1 || !is.na(j)) {
     if (length(j) == 0) {
-      stop("index for dimension 2 is empty; leave it missing to select the whole dimension")
+      .warn_empty_index(2)
+      empty <- TRUE
     } else if (inherits(j, "integer") || inherits(j, "numeric")) {
       lst <- c(lst, list(j))
     } else {
@@ -253,7 +275,8 @@ antsSetPixels <- function(x, i = NA, j = NA, k = NA, l = NA, value) {
 
   if (length(k) != 1 || !is.na(k)) {
     if (length(k) == 0) {
-      stop("index for dimension 3 is empty; leave it missing to select the whole dimension")
+      .warn_empty_index(3)
+      empty <- TRUE
     } else if (inherits(k, "integer") || inherits(k, "numeric")) {
       lst <- c(lst, list(k))
     } else {
@@ -263,12 +286,17 @@ antsSetPixels <- function(x, i = NA, j = NA, k = NA, l = NA, value) {
 
   if (length(l) != 1 || !is.na(l)) {
     if (length(l) == 0) {
-      stop("index for dimension 4 is empty; leave it missing to select the whole dimension")
+      .warn_empty_index(4)
+      empty <- TRUE
     } else if (inherits(l, "integer") || inherits(l, "numeric")) {
       lst <- c(lst, list(l))
     } else {
       stop("indices must be of class 'integer' or 'numeric'")
     }
+  }
+  if (empty) {
+    # an empty index selects no voxels: nothing to set
+    return(x)
   }
   returnList <- (ANTsRCore::antsImage_SetPixels(x, lst, value))
 

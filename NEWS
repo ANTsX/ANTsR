@@ -2,6 +2,19 @@
 
 ## Development version
 
+* DEPRECATED: an empty pixel index, as in `img[NULL, 1]`,
+  `getPixels(img, NULL, 1)` or `img[NULL, 1] <- v`, now gives a warning
+  (class `deprecatedWarning`). It still selects no voxels, so it returns a
+  zero-length result or sets nothing, as before; it will be an error in a
+  future version. To select a whole dimension, leave the index missing
+  (`img[, 1]`).
+* FIX: `img[i, ] <- number` and `img[, j] <- number` now work. Only an array
+  value was accepted, so a plain number failed with "object of type 'S4' is
+  not subsettable".
+* FIX: `antsSetPixels()` fills in a missing `k` / `l` with the whole
+  dimension, as `getPixels()` does, so `img3[, 2] <- 1` sets every slice
+  instead of warning that the indices don't match the image.
+
 * MAINT: requires ANTsRCore >= 0.8.5, where the raw Rcpp bindings
   `fastMarchingExtension`, `robustMatrixTransform` and `antsImageMutualInformation`
   were renamed with a `cpp_` prefix so they no longer clash with the ANTsR
