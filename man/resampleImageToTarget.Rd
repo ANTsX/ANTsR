@@ -40,6 +40,9 @@ resampleImageToTarget(
 }
 \value{
 output antsImage resampled with target's resolution/origin/orientation/direction
+The output has the pixel type of \code{target}. The interpolation is
+computed in single precision, or in double precision when \code{image} or
+\code{target} is a double image.
 }
 \description{
 Resample image by using another image as target reference.
