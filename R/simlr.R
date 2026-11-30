@@ -3700,7 +3700,11 @@ NNHEmbed <- function(
 #'   data1 = data.frame(matrix(rnorm(147 * 171), nrow = 147, ncol = 171)),
 #'   data2 = data.frame(matrix(rnorm(156 * 171), nrow = 156, ncol = 171))
 #' )))
-#' write_simlr_data_frames(mysim$simlrX$v, "output")
+#' prefix <- file.path(tempdir(), "output")
+#' write_simlr_data_frames(mysim$simlrX$v, prefix)
+#' files <- paste0(prefix, "_", names(mysim$simlrX$v), "_simlr.csv")
+#' file.exists(files)
+#' unlink(files)
 #' @export
 write_simlr_data_frames <- function(data_list, file_prefix) {
   for (i in seq_along(data_list)) {
