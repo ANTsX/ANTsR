@@ -67,6 +67,9 @@ this will force the function to return a composite transformation filename.}
 }
 \value{
 an antsImage or transformation filename is output. 1 -- Failure
+The output has the pixel type of \code{fixed}. The interpolation is
+computed in single precision, or in double precision when \code{fixed} or
+\code{moving} is a double image.
 }
 \description{
 Apply a transform list to map an image from one domain to another. In image

@@ -454,9 +454,9 @@ of incarnations, some of which are similar to ICA
 with standard *R* visualization.
 
 
-See [ANTsR](https://github.com/stnava/ANTsR) for all source code and documentation and [RKRNS-talk](http://stnava.github.io/RKRNS) for html slides
+See [ANTsR](https://github.com/ANTsX/ANTsR) for all source code and documentation and [RKRNS-talk](http://stnava.github.io/RKRNS) for html slides
 that discuss extensions to BOLD decoding.
 
-Enjoy and please refer issues to [ANTs*R* issues](https://github.com/stnava/ANTsR/issues).
+Enjoy and please refer issues to [ANTs*R* issues](https://github.com/ANTsX/ANTsR/issues).
 
 # References
