@@ -21,6 +21,8 @@ Description: Quantification tools for biomedical images that interface state of 
     registration along imaging specific variations of principal component
     and canonical correlation analysis.
 License: Apache License (== 2.0) | file LICENSE
+URL: https://github.com/ANTsX/ANTsR, https://antsx.github.io/ANTsR/
+BugReports: https://github.com/ANTsX/ANTsR/issues
 LazyLoad: yes
 Depends:
     R (>= 3.5.0),

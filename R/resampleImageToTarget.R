@@ -23,6 +23,9 @@
 #' @param verbose print command and run verbose application of transform.
 #' @param ... additional arugment passed to \code{antsApplyTransforms} C code
 #' @return output antsImage resampled with target's resolution/origin/orientation/direction
+#' The output has the pixel type of \code{target}. The interpolation is
+#' computed in single precision, or in double precision when \code{image} or
+#' \code{target} is a double image.
 #' @author Pustina D
 #' @examples
 #'
@@ -81,14 +84,11 @@ resampleImageToTarget <- function(image, target, interpType = "linear",
     if (fixed@class[[1]] == "antsImage" & moving@class[[1]] ==
       "antsImage") {
       inpixeltype <- fixed@pixeltype
-      # the native call runs in float (--float 1), so a double image must be
-      # converted first; its buffer would otherwise be read as float values
-      if (moving@pixeltype == "double") {
-        moving <- antsImageClone(moving, "float")
-      }
-      warpedmovout <- antsImageClone(moving)
-      f <- fixed
-      m <- moving
+      # compute in double when either image is double (see antsApplyTransforms)
+      useDouble <- .int_useDoublePrecision(fixed, moving)
+      f <- if (useDouble) antsImageClone(fixed, "double") else fixed
+      m <- if (useDouble) antsImageClone(moving, "double") else moving
+      warpedmovout <- antsImageClone(m)
       if ((moving@dimension == 4) & (fixed@dimension == 3) & (imagetype == 0)) stop("Set imagetype 3 to transform time series images.")
       wmo <- warpedmovout
       mytx <- list("-t", "identity")
@@ -125,7 +125,7 @@ resampleImageToTarget <- function(image, target, interpType = "linear",
       }
       status <- ANTsRCore::AntsApplyTransforms(c(
         myargs, "-z", 1, "-v",
-        myverb, "--float", 1, "-e", imagetype
+        myverb, "--float", as.integer(!useDouble), "-e", imagetype
       ))
       # 0 is success; on failure (e.g. an unknown flag passed through ...)
       # the output would be the unresampled input

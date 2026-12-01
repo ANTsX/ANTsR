@@ -206,7 +206,7 @@ test_that("cropImageFromCenterPoint and abpN4", {
   expect_equal(dim(a1), c(20, 20))
   a2 <- abpN4(img16, mask = img16 * 0 + 1, shrinkFactor = 1, convergence = list(iters = 5, tol = 1e-4))
   expect_equal(dim(a2), c(20, 20))
-  a3 <- suppressWarnings(abpN4(img16, usen3 = TRUE))
+  a3 <- suppress_warnings_except_n3(abpN4(img16, usen3 = TRUE))
   expect_equal(dim(a3), c(20, 20))
   expect_error(abpN4(1), "Missing image")
   expect_error(abpN4(img16, c(1, 2)), "intensityTruncation")

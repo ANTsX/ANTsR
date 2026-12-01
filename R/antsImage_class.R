@@ -227,36 +227,6 @@ as.character.antsImage <- function(x, ..., mask = logical(),
 }
 
 
-#' @rdname as.array
-#' @export
-#' @method as.factor antsImage
-as.factor.antsImage <- function(
-    x, ..., mask = logical(),
-    region = new("antsRegion",
-      index = integer(),
-      size = integer()
-    )) {
-  arr <- as.array(x, ...,
-    mask = mask,
-    region = region
-  )
-  return(as.factor(arr))
-}
-
-#' @rdname as.array
-#' @export
-#' @method factor antsImage
-factor.antsImage <- function(
-    x, ..., mask = logical(),
-    region = new("antsRegion",
-      index = integer(),
-      size = integer()
-    )) {
-  arr <- as.character(x, mask = mask, region)
-  return(factor(arr, ...))
-}
-
-
 
 #' @rdname as.antsImage
 #' @title Convert Objects into antsImage objects

@@ -130,6 +130,12 @@ are the ones most likely to change your results.
   `meanReconstructionCorrelation`.
 
 ### Earlier development changes
+* FIX: `antsApplyTransforms()` and `resampleImageToTarget()` compute in
+  double precision when the fixed (target) or moving image is double. A
+  double image was read as float by the native code, giving garbage values
+  (e.g. `cropImageFromCenterPoint()` of a double image), and results were
+  rounded to single precision even with a double target. Other images are
+  still computed in single precision.
 
 * MAINT: requires ANTsRCore >= 0.8.5, where the raw Rcpp bindings
   `fastMarchingExtension`, `robustMatrixTransform` and `antsImageMutualInformation`
