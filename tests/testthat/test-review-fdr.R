@@ -158,6 +158,22 @@ test_that("peak FDR is unchanged when a peak becomes a flat plateau", {
       c(1, 1), "Z", "pFDR"),
     u
   )
+
+  # the other direction: duplicating the stronger peak must not create
+  # discoveries (nine copies of its p-value used to pass BH at 0.05)
+  two <- function(plateau) {
+    arr <- array(0, c(20, 20, 20))
+    if (plateau) arr[4:6, 4:6, 5] <- 4.2 else arr[5, 5, 5] <- 4.2
+    arr[15, 15, 14] <- 3.2
+    as.antsImage(arr)
+  }
+  for (plateau in c(FALSE, TRUE)) {
+    expect_error(
+      statFieldThresh(two(plateau), .05, 1, 1, c(1, 1, 1), res20,
+        c(1, 1), "Z", "pFDR"),
+      "No voxels survive FDR threshold"
+    )
+  }
 })
 
 test_that("peak FDR ignores non-finite voxels", {
