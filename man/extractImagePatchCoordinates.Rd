@@ -50,6 +50,22 @@ a matrix of image patch spatial or index coordinates.
 \description{
 Extract 2-D or 3-D image patch coordinates.
 }
+\details{
+When \code{maskImage} is given, candidate patches are those whose center
+voxel is masked and that lie entirely within the image.  These candidates
+are ordered with the last index varying fastest (as in ANTsPy's
+\code{np.where()}, unmasked \code{maxNumberOfPatches = "all"} extraction
+and \code{reconstructImageFromPatches()}).  Earlier versions ordered them
+with the first index fastest, so callers that stored masked patches
+(\code{randomize = FALSE}) alongside previously computed coordinates or
+patch indices must recompute them.  With \code{randomize = FALSE}, the
+first \code{maxNumberOfPatches} candidates in this order are returned;
+with \code{randomize = TRUE}, \code{maxNumberOfPatches} are sampled.
+\code{extractImagePatches()} and \code{extractImagePatchCoordinates()}
+called with the same arguments (and \code{randomSeed}) return the same
+number of patches in the same order, so the i-th coordinate is the corner
+(or center) of the i-th patch.
+}
 \examples{
 \dontrun{
 library( ANTsR )

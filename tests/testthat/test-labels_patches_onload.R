@@ -148,3 +148,48 @@ test_that("masked patch extraction uses the same order as unmasked 'all'", {
     randomize = FALSE)
   expect_equal(masked, allp)
 })
+
+test_that("patches and coordinates are capped identically and correspond", {
+  # each returned coordinate (patch corner, 1-based index) must be the
+  # corner of the patch returned at the same position
+  patchAt <- function(arr, corner, ps) {
+    idx <- lapply(seq_along(ps), function(d) corner[d]:(corner[d] + ps[d] - 1))
+    do.call(`[`, c(list(arr), idx, list(drop = FALSE)))
+  }
+  check <- function(img, ps, n, mask, ...) {
+    pa <- extractImagePatches(img, ps, n, maskImage = mask, ...)
+    co <- extractImagePatchCoordinates(img, ps, n, maskImage = mask,
+      physicalCoordinates = FALSE, ...)
+    co <- matrix(co, ncol = length(ps))
+    expect_equal(nrow(co), length(pa))
+    arr <- as.array(img)
+    for (i in seq_along(pa)) {
+      expect_equal(array(pa[[i]], ps), array(patchAt(arr, co[i, ], ps), ps),
+        info = paste("patch", i))
+    }
+    invisible(co)
+  }
+
+  img <- as.antsImage(matrix(as.numeric(1:100), 10, 10))
+  m <- matrix(0, 10, 10)
+  m[3:8, 2:7] <- 1
+  mask <- as.antsImage(m)
+
+  # reviewer case: masked, randomize = FALSE, cap = 2 (was 36 coordinates)
+  co <- check(img, c(3, 3), 2, mask, randomize = FALSE)
+  expect_equal(nrow(co), 2)
+  check(img, c(3, 3), 5, mask, randomize = TRUE, randomSeed = 42)
+  # cap larger than the number of candidate centers
+  check(img, c(3, 3), 1000, mask, randomize = FALSE)
+  check(img, c(3, 3), 1000, mask, randomize = TRUE, randomSeed = 1)
+  # unmasked random sampling
+  check(img, c(3, 3), 4, NULL, randomSeed = 3)
+
+  img3 <- as.antsImage(array(as.numeric(1:(6 * 7 * 5)), c(6, 7, 5)))
+  m3 <- array(0, c(6, 7, 5))
+  m3[2:5, 3:6, 2:4] <- 1
+  mask3 <- as.antsImage(m3)
+  co3 <- check(img3, c(2, 3, 2), 2, mask3, randomize = FALSE)
+  expect_equal(nrow(co3), 2)
+  check(img3, c(2, 3, 2), 4, mask3, randomize = TRUE, randomSeed = 7)
+})
