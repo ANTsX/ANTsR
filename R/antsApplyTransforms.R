@@ -38,6 +38,9 @@
 #' @param verbose print command and run verbose application of transform.
 #' @param ... extra parameters
 #' @return an antsImage or transformation filename is output. 1 -- Failure
+#' The output has the pixel type of \code{fixed}. The interpolation is
+#' computed in single precision, or in double precision when \code{fixed} or
+#' \code{moving} is a double image.
 #' @author Shrinidhi KL, Avants BB
 #' @examples
 #'
@@ -174,9 +177,12 @@ antsApplyTransforms <- function(
         }
       }
       inpixeltype <- fixed@pixeltype
-      warpedmovout <- antsImageClone(moving)
-      f <- fixed
-      m <- moving
+      # compute in double when either image is double; the native code then
+      # reads the moving, reference and output images as double images
+      useDouble <- .int_useDoublePrecision(fixed, moving)
+      f <- if (useDouble) antsImageClone(fixed, "double") else fixed
+      m <- if (useDouble) antsImageClone(moving, "double") else moving
+      warpedmovout <- antsImageClone(m)
       if ((moving@dimension == 4) & (fixed@dimension == 3) &
         (imagetype == 0)) {
         stop("Set imagetype 3 to transform time series images.")
@@ -241,7 +247,10 @@ antsApplyTransforms <- function(
       }
       myverb <- as.numeric(verbose)
       if (verbose) print(myargs)
-      ANTsRCore::AntsApplyTransforms(c(myargs, "-z", 1, "-v", myverb, "--float", 1, "-e", imagetype))
+      ANTsRCore::AntsApplyTransforms(c(
+        myargs, "-z", 1, "-v", myverb,
+        "--float", as.integer(!useDouble), "-e", imagetype
+      ))
 
       if (is.na(compose)) {
         return(antsImageClone(warpedmovout, inpixeltype))
@@ -319,3 +328,11 @@ antsApplyTransforms <- function(
 #   mystr <- sub(", ", " ", mystr)
 #   return(list(mystr = mystr, outimg = outimg, outdim = outdim))
 # }
+
+# antsApplyTransforms computes in single precision ("--float 1") unless asked
+# for double. The native code reads the moving, reference and output images
+# as images of the computation precision, so a double image read in float
+# gives garbage; use double precision whenever either image is double.
+.int_useDoublePrecision <- function(fixed, moving) {
+  identical(fixed@pixeltype, "double") || identical(moving@pixeltype, "double")
+}

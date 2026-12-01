@@ -44,3 +44,13 @@ expect_intended_despite_bug <- function(code, bug) {
       skip(paste0("known bug: ", bug, " (", conditionMessage(e), ")"))
     })
 }
+
+# Like suppressWarnings(), but a failed N3 bias field correction still warns,
+# so testthat reports it with the file and line of the test that hit it.
+suppress_warnings_except_n3 <- function(expr) {
+  withCallingHandlers(expr, warning = function(w) {
+    if (!grepl("N3 bias field correction failed", conditionMessage(w), fixed = TRUE)) {
+      invokeRestart("muffleWarning")
+    }
+  })
+}
