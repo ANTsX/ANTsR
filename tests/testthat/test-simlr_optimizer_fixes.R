@@ -271,3 +271,65 @@ test_that("lbfgs falls back to the descent direction when the curvature conditio
   expect_equal(r2$optimizer$state[[1]]$H, diag(2))
   expect_equal(r2$updated_V, V1 + 0.1 * d1)
 })
+
+test_that("lbfgs with full_energy_function never increases the energy, even with a large lr", {
+  set.seed(452)
+  p <- 4; k <- 2; n <- p * k
+  Q <- qr.Q(qr(matrix(rnorm(n * n), n, n)))
+  A <- Q %*% diag(c(1, 2, 5, 10, 20, 40, 60, 80)) %*% t(Q)
+  b <- rnorm(n)
+  E <- function(V) { v <- as.vector(V); 0.5 * sum(v * (A %*% v)) - sum(b * v) }
+  d <- function(V) matrix(-(A %*% as.vector(V) - b), p, k)
+  Emin <- E(matrix(solve(A, b), p, k))
+  V0 <- matrix(rnorm(n), p, k)
+
+  for (lr in c(0.5, 1)) {
+    # without a line search these learning rates overshoot and E goes up
+    V <- V0
+    opt <- create_optimizer("lbfgs", vmats = list(V), learning_rate = lr)
+    Es <- E(V)
+    for (it in 1:3) {
+      r <- optimizer_step(opt, 1, V, d(V))
+      opt <- r$optimizer; V <- r$updated_V; Es <- c(Es, E(V))
+    }
+    expect_true(any(diff(Es) > 0))
+
+    # with it, every step decreases E and the iterates converge
+    V <- V0
+    opt <- create_optimizer("lbfgs", vmats = list(V), learning_rate = lr)
+    for (it in 1:60) {
+      r <- optimizer_step(opt, 1, V, d(V), full_energy_function = E)
+      expect_equal(dim(r$updated_V), c(p, k))
+      expect_lte(E(r$updated_V), E(V))
+      opt <- r$optimizer; V <- r$updated_V
+    }
+    expect_lt(E(V) - Emin, 1e-6)
+  }
+})
+
+test_that("lbfgs line search: reviewer example and a step with no possible decrease", {
+  E <- function(V) sum(V^2)
+  V <- c(1, 2)
+  opt <- create_optimizer("lbfgs", vmats = list(V), learning_rate = 0.5)
+  r <- optimizer_step(opt, 1, V, -2 * V, full_energy_function = E)
+  expect_lt(E(r$updated_V), E(V))
+  # at the minimum (zero gradient) the step is zero: V is unchanged
+  r0 <- optimizer_step(opt, 1, c(0, 0), c(0, 0), full_energy_function = E)
+  expect_equal(r0$updated_V, c(0, 0))
+})
+
+test_that("lbfgs line search resets H when the curvature step cannot decrease E", {
+  # E is convex along the first pair (so H is updated) but the curvature
+  # direction H d is an ascent direction for the supplied gradient; the step
+  # must fall back to d with H reset to the identity.
+  E <- function(V) sum(V^2)
+  opt <- create_optimizer("lbfgs", vmats = list(c(1, 1)), learning_rate = 0.1)
+  opt$state[[1]]$prev_V <- c(0, 1)
+  opt$state[[1]]$prev_g <- c(1, 0)
+  opt$state[[1]]$H <- -diag(2) * 100  # deliberately broken curvature
+  V <- c(1, 1)
+  # s = (1, 0), y = (1, 2): s'y > 0, so H is updated, yet H d points uphill
+  r <- optimizer_step(opt, 1, V, -2 * V, full_energy_function = E)
+  expect_lt(E(r$updated_V), E(V))
+  expect_equal(r$optimizer$state[[1]]$H, diag(2))
+})

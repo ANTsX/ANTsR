@@ -645,7 +645,8 @@ optimizer_step.adadelta <- function(optimizer, i, V_current, descent_gradient, .
 
 
 #' @export
-optimizer_step.lbfgs <- function(optimizer, i, V_current, descent_gradient, ...) {
+optimizer_step.lbfgs <- function(optimizer, i, V_current, descent_gradient,
+                                 full_energy_function = NULL, ...) {
   # Quasi-Newton (BFGS inverse-Hessian) step on the flattened parameters.
   # Works for vector or matrix parameters.
   #
@@ -657,8 +658,15 @@ optimizer_step.lbfgs <- function(optimizer, i, V_current, descent_gradient, ...)
   # which is a descent direction whenever H is positive definite (the BFGS
   # update keeps it so when s'y > 0). On the first step, or when the curvature
   # condition fails, the step falls back to the supplied descent direction d
-  # (i.e. H = I for this step). The learning rate scales the step exactly once:
-  #   V_{k+1} = V_k + lr * p.
+  # (i.e. H = I for this step).
+  #
+  # Step length: with `full_energy_function`, a backtracking Armijo line
+  # search along p chooses the step t, starting from 1 for a curvature step
+  # (the natural quasi-Newton step) and from lr otherwise, so the energy never
+  # increases. If no acceptable step exists along H d, H is reset to I and the
+  # search is repeated along d; if that also fails, V is left unchanged.
+  # Without `full_energy_function`, the learning rate scales the step exactly
+  # once: V_{k+1} = V_k + lr * p.
   state <- optimizer$state[[i]]
   params <- optimizer$params
   args <- list(...)
@@ -678,6 +686,7 @@ optimizer_step.lbfgs <- function(optimizer, i, V_current, descent_gradient, ...)
   }
 
   step_dir <- d_vec  # fallback: the supplied descent direction
+  used_curvature <- FALSE
   if (!is.null(state$prev_V) && !is.null(state$prev_g) &&
       length(state$prev_V) == n && length(state$prev_g) == n) {
     s <- V_vec - state$prev_V
@@ -689,11 +698,35 @@ optimizer_step.lbfgs <- function(optimizer, i, V_current, descent_gradient, ...)
       state$H <- (I - rho * tcrossprod(s, y)) %*% state$H %*%
         (I - rho * tcrossprod(y, s)) + rho * tcrossprod(s)
       step_dir <- as.vector(state$H %*% d_vec)
+      used_curvature <- TRUE
     }
   }
 
-  # Apply step (learning rate applied once)
-  V_vec_new <- V_vec + lr * step_dir
+  if (is.function(full_energy_function)) {
+    # the energy is defined on V's original shape
+    E_vec <- function(v) {
+      full_energy_function(if (!is.null(orig_dim)) array(v, orig_dim) else v)
+    }
+    t <- .robust_backtracking_linesearch(
+      V_current = V_vec, descent_direction = step_dir,
+      ascent_gradient = g_vec, energy_function = E_vec,
+      initial_step_size = if (used_curvature) 1 else lr
+    )
+    if (t == 0 && used_curvature) {
+      # H d gave no acceptable decrease: discard the curvature estimate
+      state$H <- diag(n)
+      step_dir <- d_vec
+      t <- .robust_backtracking_linesearch(
+        V_current = V_vec, descent_direction = step_dir,
+        ascent_gradient = g_vec, energy_function = E_vec,
+        initial_step_size = lr
+      )
+    }
+    V_vec_new <- V_vec + t * step_dir
+  } else {
+    # Apply step (learning rate applied once)
+    V_vec_new <- V_vec + lr * step_dir
+  }
 
   # Reshape back to original shape
   if (!is.null(orig_dim)) {

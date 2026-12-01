@@ -2,6 +2,15 @@
 
 ## Development version
 
+* NEW: the `"lbfgs"` optimizer step uses a backtracking Armijo line search
+  when `full_energy_function` is supplied (as `simlr()` and `nsa_flow()` do),
+  so a step never increases the energy, whatever the learning rate. The
+  search starts from a unit step when curvature information is used, and
+  from the learning rate otherwise. If the curvature direction gives no
+  decrease, the inverse-Hessian estimate is reset and the plain descent
+  direction is searched instead. Without `full_energy_function` the step is
+  unchanged (learning rate times the search direction).
+
 * FIX: `antsApplyTransforms()` and `resampleImageToTarget()` compute in
   double precision when the fixed (target) or moving image is double. A
   double image was read as float by the native code, giving garbage values
