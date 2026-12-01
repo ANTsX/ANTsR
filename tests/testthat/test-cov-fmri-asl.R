@@ -43,7 +43,12 @@ test_that("aslPerfusion estimates positive perfusion with denoiser + robust", {
   expect_length(out$xideal, 40)
   expect_true(all(c("denoisingParams1", "denoisingParams2") %in%
     colnames(out$nuisancevariables)))
-  expect_true(mean(out$m0[a$mask == 1]) > mean(out$m1[a$mask == 1]))
+  # m1 is the lower label mean of the same motion-corrected series that
+  # feeds the regression
+  tagm <- colMeans(out$aslTimeSeries[seq(1, 40, by = 2), ])
+  ctlm <- colMeans(out$aslTimeSeries[seq(2, 40, by = 2), ])
+  lowm <- if (mean(ctlm) > mean(tagm)) tagm else ctlm
+  expect_equal(out$m1[a$mask == 1], lowm, tolerance = 1e-5)
   expect_length(out$regweights, 40)
 })
 
@@ -84,10 +89,12 @@ test_that("aslPerfusion with a file name and m0 supplied, internal motion correc
   on.exit(unlink(f))
   antsImageWrite(a$img, f)
   m0 <- getAverageOfTimeSeries(a$img)
-  # supplying an m0 image errors at `if (is.na(m0))` (package bug)
-  expect_error(capture.output(
-    aslPerfusion(f, mask = a$mask, m0 = m0, dorobust = 0, moreaccurate = 0)
-  ), "interpretable as logical")
+  out <- NULL
+  capture.output(
+    out <- aslPerfusion(f, mask = a$mask, m0 = m0, dorobust = 0, moreaccurate = 0)
+  )
+  expect_true(is.antsImage(out$perfusion))
+  expect_equal(as.array(out$m0), as.array(m0))
 })
 
 test_that("perfusionregression covers argument checks, robust and bayesian paths", {
@@ -283,8 +290,13 @@ test_that("bayesianlm with and without priors, vector and matrix response", {
   expect_length(b3$beta, 1)
 })
 
-test_that("bayesianCBF fails because of undefined 'seg' (package bug)", {
+test_that("bayesianCBF checks its inputs", {
   a <- make_cov_asl(nt = 10, seed = 15)
   tissues <- list(a$mask, a$mask, a$mask, a$mask)
-  expect_error(bayesianCBF(a$img, a$mask, tissues), "seg")
+  # the segmentation argument is used (it was an undefined `seg`); a full
+  # run is in test-fmri_asl_fixes.R
+  expect_error(
+    bayesianCBF(a$img, makeImage(c(1, 1, 1), 1), tissues),
+    "Check your input data"
+  )
 })

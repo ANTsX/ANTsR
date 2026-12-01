@@ -2,6 +2,14 @@
 
 ## Development version
 
+* FIX: `aslPerfusion()` now uses the motion-corrected series for both the
+  tag/control means (`m0`, `m1`) and the perfusion regression; the means
+  were taken from the uncorrected input. With `N3 = TRUE` and cached
+  `moco_results`, the input was bias corrected but the cached series used
+  in the regression was not, so the two disagreed. A cached `moco_results`
+  should now hold the raw motion-corrected series: with `N3 = TRUE` it is
+  bias corrected once and that series is used throughout.
+
 * FIX: `antsApplyTransforms()` and `resampleImageToTarget()` compute in
   double precision when the fixed (target) or moving image is double. A
   double image was read as float by the native code, giving garbage values

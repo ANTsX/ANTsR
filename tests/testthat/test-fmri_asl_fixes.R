@@ -81,6 +81,37 @@ test_that("aslPerfusion default robust path and supplied M0", {
   expect_true(is.antsImage(p2$m1))
 })
 
+test_that("aslPerfusion N3 with cached moco uses one series for m1 and regression", {
+  dat <- make_test_asl(nt = 20)
+  moco <- fake_moco(dat$asl)
+  # controlled bias correction: each frame is scaled by 2; keep the M0
+  # estimate's own N3 calls as the identity
+  local_mocked_bindings(
+    timeseriesN3 = function(boldimg, mask, ...) boldimg * 2,
+    n3BiasFieldCorrection = function(img, ...) img,
+    .package = "ANTsR"
+  )
+  run <- function(n3) {
+    capture.output({
+      p <- suppressWarnings(aslPerfusion(dat$asl,
+        moco_results = moco, mask = dat$mask, N3 = n3, dorobust = 0
+      ))
+    })
+    p
+  }
+  p <- run(TRUE)
+  tag <- seq(1, 20, by = 2)
+  ctl <- tag + 1
+  inmask <- dat$mask == 1
+  # calibration and regression see the same bias-corrected values
+  expect_equal(p$m1[inmask], colMeans(p$aslTimeSeries[tag, ]), tolerance = 1e-5)
+  expect_equal(p$m0[inmask], colMeans(p$aslTimeSeries[ctl, ]), tolerance = 1e-5)
+  # the correction was applied exactly once to the cached series
+  p0 <- run(FALSE)
+  expect_equal(p$aslTimeSeries, 2 * p0$aslTimeSeries, tolerance = 1e-5)
+  expect_equal(mean(p$m1[inmask]), 2 * mean(p0$m1[inmask]), tolerance = 1e-5)
+})
+
 test_that("bayesianCBF runs", {
   skip_if_not_installed("robustbase")
   dat <- make_test_asl()
