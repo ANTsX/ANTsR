@@ -84,8 +84,7 @@ are the ones most likely to change your results.
   (multi-channel images were read as scalar images with wrong values); a file
   ITK cannot read still returns `NA`. `antsImageRead()` without `dimension`
   and `antsImageHeaderInfo()` give an error instead of crashing R for a file
-  whose format ITK cannot identify (e.g. a `.nrrd` file that is not NRRD);
-  with ANTsRCore < 0.8.6 ITK reads the whole file first to check this.
+  whose format ITK cannot identify (e.g. a `.nrrd` file that is not NRRD).
   Reading a multi-component image with `dimension` below the file's is now
   an error (for NIfTI files it corrupted memory and could crash R later).
   `iMath()` errors clearly for listed but unimplemented operations.
@@ -101,6 +100,24 @@ are the ones most likely to change your results.
   instead of summing them, as ANTsPy. With a mask it also works for
   length-one patch axes (the centre is at least 1, as in
   `extractImagePatches()`).
+* BREAKING: masked `extractImagePatches()` and
+  `extractImagePatchCoordinates()` (a number of patches with `maskImage`)
+  centre each patch on its masked voxel (patches were shifted by one voxel)
+  and order the patches with the last index fastest, so with
+  `randomize = FALSE` they round-trip through
+  `reconstructImageFromPatches(domainImageIsMask = TRUE)` (voxels were put in
+  the wrong place). Recompute any stored masked patch coordinates.
+* BREAKING: `extractImagePatches(maxNumberOfPatches = "all", maskImage = )`
+  and `extractImagePatchCoordinates()` use the mask: they return the patches
+  on the `strideLength` grid whose centre is masked (the mask was ignored,
+  while `reconstructImageFromPatches(domainImageIsMask = TRUE)` applied it,
+  putting values in the wrong place). `reconstructImageFromPatches()` also
+  applies the mask for `strideLength` > 1.
+* FIX: `reconstructImageFromPatches()` errors when the number of patches
+  does not match its `strideLength` (and mask), instead of silently placing
+  them wrongly or failing with a subscript error; e.g. a patch size passed
+  as the third argument is taken as `strideLength`. It also works for images
+  with a length-one axis (e.g. 1 x 8).
 * BREAKING: `cropImageFromCenterPoint()` centres the patch on the point (it
   was shifted by one or more voxels), keeps spacing and direction, and for
   even sizes uses the lower of the two central voxels, as ANTsPy. A centre
@@ -136,6 +153,11 @@ are the ones most likely to change your results.
   (e.g. `cropImageFromCenterPoint()` of a double image), and results were
   rounded to single precision even with a double target. Other images are
   still computed in single precision.
+
+* MAINT: requires ANTsRCore >= 0.8.6, whose header reader errors instead of
+  crashing R on files ITK cannot identify. `antsImageHeaderInfo()` no longer
+  reads the whole image first to protect against that (it was slow and
+  rejected a MetaImage header whose data file is missing).
 
 * MAINT: requires ANTsRCore >= 0.8.5, where the raw Rcpp bindings
   `fastMarchingExtension`, `robustMatrixTransform` and `antsImageMutualInformation`

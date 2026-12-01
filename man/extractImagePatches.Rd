@@ -28,9 +28,12 @@ extractImagePatches(
 \code{maxNumberOfPatches = "all"}.  Can be a image-dimensional vector or a scalar.}
 
 \item{maskImage}{optional image specifying the sampling region for
-the patches when \code{maximumNumberOfPatches} does not equal "all".
-The way we constrain patch selection using a mask is by forcing
-each returned patch to have a masked voxel at its center.}
+the patches.  The way we constrain patch selection using a mask is by
+forcing each returned patch to have a masked voxel at its center.  With
+\code{maxNumberOfPatches = "all"}, the patches on the
+\code{strideLength} grid whose center is masked are returned, in grid
+order, which is what \code{reconstructImageFromPatches()} expects with
+the same \code{strideLength} and \code{domainImageIsMask = TRUE}.}
 
 \item{randomSeed}{integer seed that allows reproducible patch extraction
 across runs.}
@@ -40,13 +43,30 @@ across runs.}
 a single patch.  Otherwise the return type is an array of size
 \code{dim( numberOfPatches, patchSize )}.}
 
-\item{randomize}{boolean controlling whether we randomize indices when masking.}
+\item{randomize}{boolean controlling whether we randomize indices when masking.
+Ignored when \code{maxNumberOfPatches = "all"}.}
 }
 \value{
 a list (or array) of image patches.
 }
 \description{
 Extract 2-D or 3-D image patches.
+}
+\details{
+When \code{maskImage} is given, candidate patches are those whose center
+voxel is masked and that lie entirely within the image.  These candidates
+are ordered with the last index varying fastest (as in ANTsPy's
+\code{np.where()}, unmasked \code{maxNumberOfPatches = "all"} extraction
+and \code{reconstructImageFromPatches()}).  Earlier versions ordered them
+with the first index fastest, so callers that stored masked patches
+(\code{randomize = FALSE}) alongside previously computed coordinates or
+patch indices must recompute them.  With \code{randomize = FALSE}, the
+first \code{maxNumberOfPatches} candidates in this order are returned;
+with \code{randomize = TRUE}, \code{maxNumberOfPatches} are sampled.
+\code{extractImagePatches()} and \code{extractImagePatchCoordinates()}
+called with the same arguments (and \code{randomSeed}) return the same
+number of patches in the same order, so the i-th coordinate is the corner
+(or center) of the i-th patch.
 }
 \examples{
 

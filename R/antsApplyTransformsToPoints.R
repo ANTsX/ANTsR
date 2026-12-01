@@ -194,9 +194,8 @@ antsApplyTransformsToPoints <- function(
 # Check that a transform file can be read and has dimension `dim` before it
 # reaches native code. Linear and composite transforms are read with
 # readAntsrTransform(), which raises an R error for unreadable files.
-# Displacement fields are images: ANTsRCore's header reader crashes R on a
-# file whose format ITK cannot identify, so ITK first reads the field, and a
-# NIfTI field must hold all the voxel data its header
+# Displacement fields are images: their header must say they are dim-D with
+# dim components, and a NIfTI field must hold all the voxel data its header
 # describes (ITK reads a truncated one without error, and the native code then
 # applies it as the identity).
 .int_checkPointTransform <- function(file, dim) {
@@ -225,15 +224,6 @@ antsApplyTransformsToPoints <- function(
         call. = FALSE)
     }
   }
-  # make sure ITK can read the file before asking for its header. It is read
-  # as a 4D scalar image: ANTsRCore can crash reading a file into an image of
-  # lower dimension than the file's
-  img <- try(ANTsRCore::AntsImageRead(file, "float", 4L, 1L), silent = TRUE)
-  if (inherits(img, "try-error")) {
-    stop("cannot read displacement field '", file, "': ITK cannot read it",
-      call. = FALSE)
-  }
-  rm(img)
   hdr <- tryCatch(antsImageHeaderInfo(file), error = function(e) {
     stop("cannot read displacement field '", file, "': ",
       conditionMessage(e), call. = FALSE)

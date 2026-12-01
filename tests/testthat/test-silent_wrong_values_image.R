@@ -383,10 +383,10 @@ test_that("extractImagePatches -> reconstructImageFromPatches round-trips", {
   for (cs in cases) {
     img <- as.antsImage(array(rnorm(prod(cs[[1]])), cs[[1]]))
     for (asArray in c(FALSE, TRUE)) {
-      patches <- extractImagePatches(img, cs[[2]], "all", cs[[3]],
+      patches <- extractImagePatches(image = img, patchSize = cs[[2]], maxNumberOfPatches = "all", strideLength = cs[[3]],
         returnAsArray = asArray
       )
-      recon <- reconstructImageFromPatches(patches, img, cs[[3]])
+      recon <- reconstructImageFromPatches(patches = patches, domainImage = img, strideLength = cs[[3]])
       expect_equal(as.array(recon), as.array(img),
         tolerance = 1e-5,
         info = paste(c(cs[[1]], "|", cs[[2]], "|", cs[[3]], asArray), collapse = " ")
@@ -400,10 +400,10 @@ test_that("reconstructImageFromPatches averages overlaps with a mask domain", {
   for (sz in list(c(8, 9), c(7, 6, 5))) {
     ps <- rep(3, length(sz))
     img <- as.antsImage(array(rnorm(prod(sz)), sz))
-    patches <- extractImagePatches(img, ps, "all", 1)
+    patches <- extractImagePatches(image = img, patchSize = ps, maxNumberOfPatches = "all", strideLength = 1)
     # stride-1 overlaps are averaged (as ANTsPy's count_array), not summed
     full <- as.antsImage(array(1, sz))
-    recon <- reconstructImageFromPatches(patches, full, 1, domainImageIsMask = TRUE)
+    recon <- reconstructImageFromPatches(patches = patches, domainImage = full, strideLength = 1, domainImageIsMask = TRUE)
     expect_equal(as.array(recon), as.array(img), tolerance = 1e-5)
 
     # only patches whose middle voxel is in the mask are supplied
@@ -413,7 +413,7 @@ test_that("reconstructImageFromPatches averages overlaps with a mask domain", {
     starts <- as.matrix(rev(expand.grid(lapply(rev(sz - ps + 1), seq_len))))
     mid <- starts + matrix(round(ps / 2) - 1, nrow(starts), length(sz), byrow = TRUE)
     keep <- maskArray[mid] == 1
-    recon <- reconstructImageFromPatches(patches[keep], as.antsImage(maskArray), 1,
+    recon <- reconstructImageFromPatches(patches = patches[keep], domainImage = as.antsImage(maskArray), strideLength = 1,
       domainImageIsMask = TRUE
     )
     covered <- as.array(recon) != 0
@@ -569,13 +569,13 @@ test_that("masked reconstruction handles length-one patch axes", {
   set.seed(8)
   img <- as.antsImage(matrix(rnorm(48), 6, 8))
   full <- as.antsImage(matrix(1, 6, 8))
-  patches <- extractImagePatches(img, c(1, 3), "all", 1)
-  recon <- reconstructImageFromPatches(patches, full, 1, domainImageIsMask = TRUE)
+  patches <- extractImagePatches(image = img, patchSize = c(1, 3), maxNumberOfPatches = "all", strideLength = 1)
+  recon <- reconstructImageFromPatches(patches = patches, domainImage = full, strideLength = 1, domainImageIsMask = TRUE)
   expect_equal(as.array(recon), as.array(img), tolerance = 1e-5)
   img3 <- as.antsImage(array(rnorm(5 * 6 * 4), c(5, 6, 4)))
   full3 <- as.antsImage(array(1, c(5, 6, 4)))
-  patches3 <- extractImagePatches(img3, c(1, 3, 2), "all", 1)
-  recon3 <- reconstructImageFromPatches(patches3, full3, 1, domainImageIsMask = TRUE)
+  patches3 <- extractImagePatches(image = img3, patchSize = c(1, 3, 2), maxNumberOfPatches = "all", strideLength = 1)
+  recon3 <- reconstructImageFromPatches(patches = patches3, domainImage = full3, strideLength = 1, domainImageIsMask = TRUE)
   expect_equal(as.array(recon3), as.array(img3), tolerance = 1e-5)
 })
 
@@ -725,9 +725,7 @@ test_that("antsImageRead() with a mismatched dimension does not crash", {
 
 test_that("ANTsRCore's header reader errors on a file ITK cannot identify", {
   skip_on_cran()
-  # ANTsRCore < 0.8.6 crashes here; ANTsR guards it in antsImageHeaderInfo()
-  skip_if(utils::packageVersion("ANTsRCore") < "0.8.6",
-    "needs ANTsRCore >= 0.8.6")
+  # ANTsRCore < 0.8.6 crashed here
   junk <- tempfile(fileext = ".nrrd")
   writeLines("not an image", junk)
   out <- .int_runIsolated(sprintf(

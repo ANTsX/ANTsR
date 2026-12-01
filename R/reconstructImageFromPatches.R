@@ -7,8 +7,12 @@
 #' use patches in the mask.
 #' @param strideLength Defines the sequential patch overlap for
 #' \code{maxNumberOfPatches = all}.  Can be a image-dimensional vector or a scalar.
+#' Must be the \code{strideLength} passed to \code{extractImagePatches()};
+#' an error is raised when the number of patches does not match it.
 #' @param domainImageIsMask boolean specifying whether the domain image is a
-#' mask used to limit the region of reconstruction from the patches.
+#' mask used to limit the region of reconstruction from the patches.  The
+#' patches are then those from \code{extractImagePatches( image, patchSize,
+#' "all", strideLength = strideLength, maskImage = domainImage )}.
 #'
 #' @return an ANTs image.
 #' @author Tustison NJ
@@ -56,226 +60,55 @@ reconstructImageFromPatches <- function( patches, domainImage,
       numberOfImageComponents <- patchDimension[dimensionality + 2]
       }
     }
-  # 1-based patch centre, as in extractImagePatches(); at least 1, so that
-  # length-one patch axes work
-  midPatchIndex <- pmax( round( patchSize / 2 ), 1 )
-
   imageArray <- array( data = 0, dim = c( imageSize, numberOfImageComponents ) )
 
-  strideLengthVector <- strideLength
-  if( length( strideLength ) == 1 )
-    {
-    strideLengthVector <- rep.int( strideLength, dimensionality )
-    } else if( length( strideLength ) != dimensionality ) {
-    stop( paste0( "strideLength is not a scalar or vector of
-      length dimensionality." ) )
-    } else if( any( strideLength < 1 ) ) {
-    stop( paste0( "strideLength must be a positive integer." ) )
-    }
+  # the patch positions, in the order extractImagePatches() returns them for
+  # maxNumberOfPatches = "all" with this strideLength (and the same mask)
+  corners <- .patchGridCorners( imageSize, patchSize, strideLength,
+    maskArray = if( domainImageIsMask ) as.array( domainImage ) )
 
-  if( domainImageIsMask )
+  numberOfPatches <- if( isListPatches ) length( patches ) else patchDimension[1]
+  if( numberOfPatches != nrow( corners ) )
     {
-    maskArray <- as.array( domainImage )
-    maskArray[maskArray != 0] <- 1
+    stop( "There are ", numberOfPatches, " patches, but strideLength = ",
+      paste( strideLength, collapse = " x " ),
+      if( domainImageIsMask ) " and the mask" else "",
+      " give ", nrow( corners ), " patch positions. Use the strideLength ",
+      "(and mask) that were passed to extractImagePatches().", call. = FALSE )
     }
 
   # number of patches added at each voxel (cf. count_array in ANTsPy)
   countArray <- array( 0, dim = imageSize )
 
-  count <- 1
-  if( dimensionality == 2 )
+  # Add each patch through linear indices, so the arrays are updated in
+  # place.  relOffsets are the voxels of a patch relative to its corner, in
+  # the (column-major) order of as.vector( patch ).
+  imageStrides <- cumprod( c( 1, imageSize ) )[seq_len( dimensionality )]
+  relOffsets <- as.vector( as.matrix( expand.grid( lapply( patchSize,
+    function( n ) seq_len( n ) - 1 ) ) ) %*% imageStrides )
+  relOffsetsAll <- as.vector( outer( relOffsets,
+    ( seq_len( numberOfImageComponents ) - 1 ) * prod( imageSize ), "+" ) )
+  # elements of patch number 1 in an array of patches (patch number first)
+  patchElements <- if( !isListPatches )
+    ( seq_len( prod( patchDimension[-1] ) ) - 1 ) * numberOfPatches + 1
+
+  for( count in seq_len( numberOfPatches ) )
     {
-    if( all( strideLengthVector == 1 ) )
+    if( isListPatches )
       {
-      for( i in seq_len( imageSize[1] - patchSize[1] + 1 ) )
-        {
-        for( j in seq_len( imageSize[2] - patchSize[2] + 1 ) )
-          {
-          startIndex <- c( i, j )
-          endIndex <- startIndex + patchSize - 1
-
-          doAdd <- TRUE
-          if( domainImageIsMask )
-            {
-            # index the mask at the patch centre directly (sub-setting the
-            # patch first would drop length-one axes)
-            centre <- startIndex + midPatchIndex - 1
-            if( maskArray[centre[1], centre[2]] == 0 )
-              {
-              doAdd <- FALSE
-              }
-            }
-
-          if( doAdd )
-            {
-            patch <- array( data = 0 )
-            if( isListPatches )
-              {
-              patch <- patches[[count]]
-              } else {
-              if( numberOfImageComponents == 1 )
-                {
-                patch <- patches[count,,, drop = FALSE]
-                } else {
-                patch <- patches[count,,,, drop = FALSE]
-                }
-              }
-
-            # keep length-one patch axes (e.g. 1 x 3 patches)
-            patch <- array( data = patch, dim = c( patchSize, numberOfImageComponents ) )
-
-            imageArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],] <-
-              imageArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],, drop = FALSE] +
-              patch
-            countArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2]] <-
-              countArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2]] + 1
-            count <- count + 1
-            }
-          }
-        }
+      patch <- as.vector( patches[[count]] )
       } else {
-      for( i in seq.int( from = 1, to = imageSize[1] - patchSize[1] + 1,
-        by = strideLengthVector[1] ) )
-        {
-        for( j in seq.int( from = 1, to = imageSize[2] - patchSize[2] + 1,
-          by = strideLengthVector[2] ) )
-          {
-          startIndex <- c( i, j )
-          endIndex <- startIndex + patchSize - 1
-
-          patch <- array( data = 0 )
-          if( isListPatches )
-            {
-            patch <- patches[[count]]
-            } else {
-            if( numberOfImageComponents == 1 )
-              {
-              patch <- patches[count,,, drop = FALSE]
-              } else {
-              patch <- patches[count,,,, drop = FALSE]
-              }
-            }
-
-          # keep length-one patch axes (e.g. 1 x 3 patches)
-          patch <- array( data = patch, dim = c( patchSize, numberOfImageComponents ) )
-
-          imageArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],] <-
-            imageArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],, drop = FALSE] +
-            patch
-          countArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2]] <-
-            countArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2]] +
-            array( data = 1, dim = patchSize )
-          count <- count + 1
-          }
-        }
+      patch <- patches[patchElements + count - 1]
       }
-    countArray[which( countArray == 0 )] <- 1
-    for( i in seq_len( numberOfImageComponents ) )
-      {
-      imageArray[,, i] <- imageArray[,, i] / countArray
-      }
-    } else {
-    if( all( strideLengthVector == 1 ) )
-      {
-      for( i in seq_len( imageSize[1] - patchSize[1] + 1 ) )
-        {
-        for( j in seq_len( imageSize[2] - patchSize[2] + 1 ) )
-          {
-          for( k in seq_len( imageSize[3] - patchSize[3] + 1 ) )
-            {
-            startIndex <- c( i, j, k )
-            endIndex <- startIndex + patchSize - 1
-
-            doAdd <- TRUE
-            if( domainImageIsMask )
-              {
-              centre <- startIndex + midPatchIndex - 1
-              if( maskArray[centre[1], centre[2], centre[3]] == 0 )
-                {
-                doAdd <- FALSE
-                }
-              }
-
-            if( doAdd )
-              {
-              patch <- array( data = 0 )
-              if( isListPatches )
-                {
-                patch <- patches[[count]]
-                } else {
-                if( numberOfImageComponents == 1 )
-                  {
-                  patch <- patches[count,,,, drop = FALSE]
-                  } else {
-                  patch <- patches[count,,,,, drop = FALSE]
-                  }
-                }
-
-              # keep length-one patch axes (e.g. 1 x 3 patches)
-              patch <- array( data = patch, dim = c( patchSize, numberOfImageComponents ) )
-
-              imageArray[startIndex[1]:endIndex[1],
-                startIndex[2]:endIndex[2], startIndex[3]:endIndex[3],] <-
-                imageArray[startIndex[1]:endIndex[1],
-                  startIndex[2]:endIndex[2], startIndex[3]:endIndex[3],, drop = FALSE] +
-                patch
-              countArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],
-                startIndex[3]:endIndex[3]] <-
-                countArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],
-                  startIndex[3]:endIndex[3]] + 1
-              count <- count + 1
-              }
-            }
-          }
-        }
-      } else {
-      for( i in seq.int( from = 1, to = imageSize[1] - patchSize[1] + 1,
-        by = strideLengthVector[1] ) )
-        {
-        for( j in seq.int( from = 1, to = imageSize[2] - patchSize[2] + 1,
-          by = strideLengthVector[2] ) )
-          {
-          for( k in seq.int( from = 1, to = imageSize[3] - patchSize[3] + 1,
-            by = strideLengthVector[3] ) )
-            {
-            startIndex <- c( i, j, k )
-            endIndex <- startIndex + patchSize - 1
-
-            patch <- array( data = 0 )
-            if( isListPatches )
-              {
-              patch <- patches[[count]]
-              } else {
-              if( numberOfImageComponents == 1 )
-                {
-                patch <- patches[count,,,, drop = FALSE]
-                } else {
-                patch <- patches[count,,,,, drop = FALSE]
-                }
-              }
-
-            # keep length-one patch axes (e.g. 1 x 3 patches)
-            patch <- array( data = patch, dim = c( patchSize, numberOfImageComponents ) )
-
-            imageArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],
-                startIndex[3]:endIndex[3],] <-
-              imageArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],
-                startIndex[3]:endIndex[3],, drop = FALSE] + patch
-            countArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],
-                startIndex[3]:endIndex[3]] <-
-              countArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],
-                startIndex[3]:endIndex[3]] + array( data = 1, dim = patchSize )
-            count <- count + 1
-            }
-          }
-        }
-      }
-    countArray[which( countArray == 0 )] <- 1
-    for( i in seq_len( numberOfImageComponents ) )
-      {
-      imageArray[,,, i] <- imageArray[,,, i] / countArray
-      }
+    corner <- sum( ( corners[count, ] - 1 ) * imageStrides ) + 1
+    index <- corner + relOffsetsAll
+    imageArray[index] <- imageArray[index] + patch
+    index <- corner + relOffsets
+    countArray[index] <- countArray[index] + 1
     }
+
+  countArray[countArray == 0] <- 1
+  imageArray <- imageArray / as.vector( countArray )
 
   if( dimensionality == 2 )
     {
@@ -286,7 +119,9 @@ reconstructImageFromPatches <- function( patches, domainImage,
 
   if( numberOfImageComponents == 1 )
     {
-    imageArray <- drop( imageArray )
+    # drop only the component axis: drop() would also remove a length-one
+    # image axis (e.g. a 1 x 8 image)
+    dim( imageArray ) <- imageSize
     reconstructedImage <- as.antsImage( imageArray, reference = domainImage )
     }
   else

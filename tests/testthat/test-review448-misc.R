@@ -36,37 +36,37 @@ test_that("labelImageRegistration seeds QuickRepro and Repro presets", {
 test_that("reconstructImageFromPatches keeps length-one patch axes", {
   img <- makeImage(c(6, 6), rnorm(36))
   for (patchSize in list(c(1, 3), c(3, 1))) {
-    patches <- extractImagePatches(img, patchSize,
+    patches <- extractImagePatches(image = img, patchSize = patchSize,
       maxNumberOfPatches = "all", strideLength = 1, returnAsArray = TRUE
     )
-    recon <- reconstructImageFromPatches(patches, img, strideLength = 1)
+    recon <- reconstructImageFromPatches(patches = patches, domainImage = img, strideLength = 1)
     expect_equal(as.array(recon), as.array(img), tolerance = 1e-6)
 
-    listPatches <- extractImagePatches(img, patchSize,
+    listPatches <- extractImagePatches(image = img, patchSize = patchSize,
       maxNumberOfPatches = "all", strideLength = 1, returnAsArray = FALSE
     )
-    reconList <- reconstructImageFromPatches(listPatches, img, strideLength = 1)
+    reconList <- reconstructImageFromPatches(patches = listPatches, domainImage = img, strideLength = 1)
     expect_equal(as.array(reconList), as.array(img), tolerance = 1e-6)
   }
   # strided path and an ordinary patch shape
-  patches <- extractImagePatches(img, c(1, 3),
+  patches <- extractImagePatches(image = img, patchSize = c(1, 3),
     maxNumberOfPatches = "all", strideLength = c(1, 3), returnAsArray = TRUE
   )
-  recon <- reconstructImageFromPatches(patches, img, strideLength = c(1, 3))
+  recon <- reconstructImageFromPatches(patches = patches, domainImage = img, strideLength = c(1, 3))
   expect_equal(as.array(recon), as.array(img), tolerance = 1e-6)
-  patches <- extractImagePatches(img, c(2, 3),
+  patches <- extractImagePatches(image = img, patchSize = c(2, 3),
     maxNumberOfPatches = "all", strideLength = 1, returnAsArray = TRUE
   )
-  recon <- reconstructImageFromPatches(patches, img, strideLength = 1)
+  recon <- reconstructImageFromPatches(patches = patches, domainImage = img, strideLength = 1)
   expect_equal(as.array(recon), as.array(img), tolerance = 1e-6)
 })
 
 test_that("reconstructImageFromPatches keeps length-one axes in 3D", {
   img <- makeImage(c(4, 4, 4), rnorm(64))
-  patches <- extractImagePatches(img, c(1, 2, 2),
+  patches <- extractImagePatches(image = img, patchSize = c(1, 2, 2),
     maxNumberOfPatches = "all", strideLength = 1, returnAsArray = TRUE
   )
-  recon <- reconstructImageFromPatches(patches, img, strideLength = 1)
+  recon <- reconstructImageFromPatches(patches = patches, domainImage = img, strideLength = 1)
   expect_equal(as.array(recon), as.array(img), tolerance = 1e-6)
 })
 

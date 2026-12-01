@@ -39,25 +39,8 @@ antsImageHeaderInfo <- function(filename) {
     stop("File does not exist")
   }
 
-  if (!.antsCoreHeaderInfoIsSafe()) {
-    # ANTsRCore < 0.8.6 dereferences a null ImageIO, crashing R, when ITK
-    # cannot identify the file's format. Have ITK's reader open the file
-    # first (it errors cleanly); a 4D scalar image, as reading into fewer
-    # dimensions than the file has can also crash
-    img <- try(ANTsRCore::AntsImageRead(filename, "float", 4L, 1L),
-      silent = TRUE)
-    if (inherits(img, "try-error")) {
-      stop("cannot read image header: ITK cannot read ", filename,
-        call. = FALSE)
-    }
-    rm(img)
-  }
+  # ANTsRCore >= 0.8.6 raises an R error (rather than crashing R) when ITK
+  # cannot identify the file's format
   ret <- ANTsRCore::AntsImageHeaderInfo(filename)
   return(ret)
-}
-
-# TRUE when ANTsRCore's AntsImageHeaderInfo() errors, instead of crashing R,
-# on a file whose format ITK cannot identify (fixed in ANTsRCore 0.8.6)
-.antsCoreHeaderInfoIsSafe <- function() {
-  utils::packageVersion("ANTsRCore") >= "0.8.6"
 }
