@@ -12,7 +12,11 @@
 #' @param scale scale the matrix of high variance voxels, default FALSE. note
 #' that you may get slightly different results by scaling the input matrix
 #' before passing into this function.
-#' @return dataframe of nuisance predictors is output
+#' @return matrix of nuisance predictors (time points by components), or of
+#' spatial vectors (voxels by components) if \code{returnv = TRUE}. At most
+#' the numerical rank of the high-variance matrix is returned, with a
+#' warning when fewer than \code{ncompcor} are available; constant input or
+#' an empty \code{highvarmatinds} selection gives a matrix with 0 columns.
 #' @author Avants BB
 #' @examples
 #'
@@ -75,10 +79,26 @@ compcor <- function(
   if (returnhighvarmatinds) {
     return(highvarmatinds)
   }
-  # cap at the numerical rank: after centering, constant or duplicated
-  # voxels add no information, and extra singular vectors would be
-  # arbitrary (e.g. an indicator of the first time point)
-  sv <- svd(highvarmat, nu = 0, nv = 0)$d
+  # an explicitly empty voxel selection (e.g. highvarmatinds = integer(0))
+  # has rank 0: return zero components, as for constant input, instead of
+  # calling svd() on a matrix with a zero dimension
+  if (ncol(highvarmat) == 0) {
+    warning("No high-variance voxels were selected; returning 0 CompCor ",
+      "components instead of ", ncompcor, ".",
+      call. = FALSE
+    )
+    return(matrix(numeric(0), nrow = if (returnv) 0L else nrow(highvarmat), ncol = 0))
+  }
+  # one SVD gives both the numerical rank and the singular vectors. Cap at
+  # the rank: after centering, constant or duplicated voxels add no
+  # information, and extra singular vectors would be arbitrary (e.g. an
+  # indicator of the first time point)
+  nvec <- min(ncompcor, dim(highvarmat))
+  compcorrsvd <- svd(highvarmat,
+    nu = if (returnv) 0 else nvec,
+    nv = if (returnv) nvec else 0
+  )
+  sv <- compcorrsvd$d
   tol <- max(dim(highvarmat)) * max(c(sv, 0)) * .Machine$double.eps
   maxcomp <- if (length(sv) == 0 || max(sv) == 0) 0L else sum(sv > tol)
   if (ncompcor > maxcomp) {
@@ -92,13 +112,8 @@ compcor <- function(
   if (ncompcor == 0) {
     return(matrix(numeric(0), nrow = if (returnv) ncol(highvarmat) else nrow(highvarmat), ncol = 0))
   }
-  if (!returnv) {
-    compcorrsvd <- svd(highvarmat, nu = ncompcor, nv = 0)
-    nuis <- compcorrsvd$u[, seq_len(ncompcor), drop = FALSE]
-  } else {
-    compcorrsvd <- svd(highvarmat, nu = 0, nv = ncompcor)
-    nuis <- compcorrsvd$v[, seq_len(ncompcor), drop = FALSE]
-  }
+  nuis <- if (returnv) compcorrsvd$v else compcorrsvd$u
+  nuis <- nuis[, seq_len(ncompcor), drop = FALSE]
   colnames(nuis) <- paste("compcorr", seq_len(ncompcor), sep = "")
   nuis
 }

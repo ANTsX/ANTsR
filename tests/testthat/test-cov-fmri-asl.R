@@ -47,6 +47,39 @@ test_that("aslPerfusion estimates positive perfusion with denoiser + robust", {
   expect_length(out$regweights, 40)
 })
 
+test_that("ASL callers handle zero CompCor components (constant data)", {
+  # constant 20 x 2 input: compcor() returns 0 columns, which
+  # .get_perfusion_predictors() must not try to name
+  set.seed(7)
+  mp <- data.frame(matrix(rnorm(20 * 14), 20, 14))
+  pred <- NULL
+  capture.output(expect_warning(
+    pred <- ANTsR:::.get_perfusion_predictors(matrix(1, 20, 2), mp, NULL, 1, 3),
+    "Only 0 CompCor"
+  ))
+  expect_equal(dim(pred$nuis), c(20, 0))
+  expect_equal(dim(pred$motion), c(20, 3))
+  # aslPerfusion() falls back to the motion regressors only
+  a <- make_cov_asl(nt = 20, seed = 4)
+  arr <- array(10, c(dim(a$mask), 20))
+  for (t in 1:20) arr[, , , t][a$inside] <- 1000
+  asl <- as.antsImage(arr)
+  moco <- list(
+    moco_img = asl, moco_avg_img = getAverageOfTimeSeries(asl),
+    moco_params = mp
+  )
+  out <- NULL
+  capture.output(suppressWarnings(
+    out <- aslPerfusion(asl,
+      mask = a$mask, moco_results = moco, ncompcor = 3,
+      dorobust = 0, skip = 1
+    )
+  ))
+  expect_true(is.antsImage(out$perfusion))
+  expect_equal(ncol(out$nuisancevariables), 3)
+  expect_false(any(grepl("denoisingParams", colnames(out$nuisancevariables))))
+})
+
 test_that("aslPerfusion non-robust path, argument checks", {
   a <- make_cov_asl(nt = 20, seed = 2)
   capture.output(expect_null(aslPerfusion()))
