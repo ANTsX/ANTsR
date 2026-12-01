@@ -32,7 +32,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">ANTsR</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.6.6</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">0.6.8</span>
       </span>
     </div>
 
@@ -55,6 +55,9 @@
       <a href="../articles/deformationSimulation.html">Simulate a deformation field with ANTsR</a>
     </li>
     <li>
+      <a href="../articles/fused_ridge_wide_data.html">Fused Ridge Regression on High-Dimensional (Wide) Data</a>
+    </li>
+    <li>
       <a href="../articles/iMath.html">iMath (mathematical operations inside ANTsR)</a>
     </li>
     <li>
@@ -69,7 +72,14 @@
   </ul>
 </li>
       </ul>
-<ul class="nav navbar-nav navbar-right"></ul>
+<ul class="nav navbar-nav navbar-right">
+<li>
+  <a href="https://github.com/ANTsX/ANTsR/" class="external-link">
+    <span class="fab fa-github fa-lg"></span>
+
+  </a>
+</li>
+      </ul>
 </div>
 <!--/.nav-collapse -->
   </div>
@@ -86,9 +96,9 @@
                         <h4 data-toc-skip class="author">Jeffrey T.
 Duda, Brian B. Avants</h4>
             
-            <h4 data-toc-skip class="date">2026-05-19</h4>
+            <h4 data-toc-skip class="date">2026-11-30</h4>
       
-
+      <small class="dont-index">Source: <a href="https://github.com/ANTsX/ANTsR/blob/HEAD/vignettes/RestingBOLD.Rmd" class="external-link"><code>vignettes/RestingBOLD.Rmd</code></a></small>
       <div class="hidden name"><code>RestingBOLD.Rmd</code></div>
 
     </div>
@@ -98,7 +108,7 @@ Duda, Brian B. Avants</h4>
 <div class="section level2">
 <h2 id="overview">Overview<a class="anchor" aria-label="anchor" href="#overview"></a>
 </h2>
-<p>This document provides some examples illustrating how <a href="https://github.com/stnava/ANTsR" class="external-link">ANTsR</a> may be used to analyze
+<p>This document provides some examples illustrating how <a href="https://github.com/ANTsX/ANTsR" class="external-link">ANTsR</a> may be used to analyze
 resting state BOLD fMRI data using established methodology. The focus is
 on processing the BOLD signal, here we start with the the following
 data</p>
@@ -530,7 +540,7 @@ create a graph.</p>
 <code class="sourceCode R"><span></span>
 <span><span class="va">density</span> <span class="op">=</span> <span class="fl">0.1</span></span>
 <span><span class="va">nEdges</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lower.tri.html" class="external-link">upper.tri</a></span><span class="op">(</span><span class="va">connMat</span><span class="op">)</span><span class="op">)</span><span class="op">*</span><span class="va">density</span></span>
-<span><span class="va">thresh</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sort.html" class="external-link">sort</a></span><span class="op">(</span> <span class="va">connMat</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/lower.tri.html" class="external-link">upper.tri</a></span><span class="op">(</span><span class="va">connMat</span><span class="op">)</span><span class="op">]</span>, decreasing<span class="op">=</span><span class="cn">T</span><span class="op">)</span><span class="op">[</span><span class="va">nEdges</span><span class="op">]</span></span>
+<span><span class="va">thresh</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sort.html" class="external-link">sort</a></span><span class="op">(</span> <span class="va">connMat</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/lower.tri.html" class="external-link">upper.tri</a></span><span class="op">(</span><span class="va">connMat</span><span class="op">)</span><span class="op">]</span>, decreasing<span class="op">=</span><span class="cn">TRUE</span><span class="op">)</span><span class="op">[</span><span class="va">nEdges</span><span class="op">]</span></span>
 <span><span class="va">adj</span> <span class="op">=</span> <span class="fl">1</span><span class="op">*</span><span class="op">(</span><span class="va">connMat</span> <span class="op">&gt;=</span> <span class="va">thresh</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">bingraph</span> <span class="op">=</span> <span class="fu"><a href="https://r.igraph.org/reference/graph.adjacency.html" class="external-link">graph.adjacency</a></span><span class="op">(</span><span class="va">adj</span>, mode<span class="op">=</span><span class="st">"undirected"</span>, weighted<span class="op">=</span><span class="cn">NULL</span><span class="op">)</span></span>
@@ -705,7 +715,7 @@ regression.</p>
 <span></span>
 <span><span class="co"># same thing, different denoising strategy</span></span>
 <span><span class="va">dnz</span> <span class="op">=</span> <span class="fu"><a href="../reference/aslDenoiseR.html">aslDenoiseR</a></span><span class="op">(</span> <span class="va">fboldMat</span><span class="op">[</span><span class="va">goodtimes</span>,<span class="op">]</span>, <span class="va">refSignal</span><span class="op">[</span><span class="va">goodtimes</span><span class="op">]</span>,</span>
-<span>  polydegree <span class="op">=</span> <span class="fl">2</span>, crossvalidationgroups<span class="op">=</span><span class="fl">8</span>, verbose<span class="op">=</span><span class="cn">T</span> <span class="op">)</span></span>
+<span>  polydegree <span class="op">=</span> <span class="fl">2</span>, crossvalidationgroups<span class="op">=</span><span class="fl">8</span>, verbose<span class="op">=</span><span class="cn">TRUE</span> <span class="op">)</span></span>
 <span><span class="va">networkDf</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
 <span>  ROI<span class="op">=</span><span class="va">refSignal</span><span class="op">[</span><span class="va">goodtimes</span><span class="op">]</span>,</span>
 <span>  <span class="va">dnz</span><span class="op">$</span><span class="va">noiseu</span>, <span class="va">dnz</span><span class="op">$</span><span class="va">covariates</span> <span class="op">)</span></span>
@@ -758,7 +768,7 @@ of Brain Connectivity: Uses and Interpretations.”</span>
 
 <div class="pkgdown">
   <p></p>
-<p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.1.3.</p>
+<p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.1.1.</p>
 </div>
 
       </footer>
