@@ -70,3 +70,102 @@ test_that("rftResults peak Z stays finite for strong peaks", {
   )
   expect_true(all(is.finite(tout$PeakStats[, "Z"])))
 })
+
+test_that("local maxima: a single voxel peak counts once", {
+  lm <- ANTsR:::.int_localMaxima
+  a <- matrix(0, 7, 7)
+  a[4, 4] <- 4.2
+  expect_equal(lm(a, 3), 4.2)
+  # a strictly greater neighbour removes it; ties with no greater
+  # neighbour keep the whole plateau as one peak
+  a[4, 5] <- 5
+  expect_equal(lm(a, 3), 5)
+  # below the height: not a candidate
+  expect_length(lm(a, 6), 0)
+})
+
+test_that("local maxima: a connected flat plateau counts as one peak", {
+  lm <- ANTsR:::.int_localMaxima
+  a <- matrix(0, 9, 9)
+  a[4:6, 4:6] <- 4.2
+  expect_equal(lm(a, 3), 4.2)
+  # diagonal contact joins plateaus (full connectivity)
+  b <- matrix(0, 9, 9)
+  b[2:3, 2:3] <- 4.2
+  b[4, 4] <- 4.2
+  expect_equal(lm(b, 3), 4.2)
+  # two separate plateaus are two peaks
+  b[8, 8] <- 4.2
+  expect_equal(sort(lm(b, 3)), c(4.2, 4.2))
+  # a plateau touching a strictly greater voxel is not a peak
+  a[7, 6] <- 4.5
+  expect_equal(lm(a, 3), 4.5)
+  # a 3D plateau with a lower ridge still counts once
+  z <- array(0, c(7, 7, 7))
+  z[3:5, 3:5, 3:5] <- 4
+  z[2, 4, 4] <- 3.5
+  expect_equal(lm(z, 3), 4)
+})
+
+test_that("local maxima: non-finite voxels are treated as absent", {
+  lm <- ANTsR:::.int_localMaxima
+  for (bad in c(NA, NaN, Inf, -Inf)) {
+    a <- matrix(0, 7, 7)
+    a[4, 4] <- 4.2
+    a[4, 5] <- bad
+    # a non-finite neighbour neither blocks the finite peak nor is a peak
+    expect_equal(lm(a, 3), 4.2)
+    # an image whose only high voxel is non-finite has no peaks
+    b <- matrix(0, 7, 7)
+    b[4, 4] <- bad
+    expect_length(lm(b, 3), 0)
+  }
+  # a non-finite voxel does not join plateaus on either side of it
+  c1 <- matrix(0, 7, 7)
+  c1[4, 2:3] <- 4.2
+  c1[4, 4] <- NA
+  c1[4, 5:6] <- 4.2
+  expect_equal(lm(c1, 3), c(4.2, 4.2))
+})
+
+test_that("peak FDR is unchanged when a peak becomes a flat plateau", {
+  # single peak at 4.2 versus the same peak expanded into a flat 3 x 3
+  # plateau: same threshold
+  mk <- function(plateau) {
+    set.seed(1)
+    arr <- array(rnorm(20^3, sd = 0.5), dim = c(20, 20, 20))
+    if (plateau) arr[9:11, 9:11, 10] <- 4.2 else arr[10, 10, 10] <- 4.2
+    as.antsImage(arr)
+  }
+  u1 <- statFieldThresh(mk(FALSE), .05, 1, 1, c(1, 1, 1), res20, c(1, 1), "Z", "pFDR")
+  u9 <- statFieldThresh(mk(TRUE), .05, 1, 1, c(1, 1, 1), res20, c(1, 1), "Z", "pFDR")
+  expect_equal(u1, 4.2, tolerance = 1e-6)
+  expect_equal(u9, u1)
+
+  # a weak plateau must count as one peak, not nine: with nine it would
+  # inflate the BH denominator and leave zero discoveries
+  arr <- array(0, c(20, 20, 20))
+  arr[5, 5, 5] <- 4.2
+  arr[14:16, 14:16, 14] <- 3.2
+  u <- statFieldThresh(as.antsImage(arr), .1, 1, 1, c(1, 1, 1), res20,
+    c(1, 1), "Z", "pFDR")
+  expect_equal(u, 4.2, tolerance = 1e-6)
+  arr1 <- arr
+  arr1[14:16, 14:16, 14] <- 0
+  arr1[15, 15, 14] <- 3.2
+  expect_equal(
+    statFieldThresh(as.antsImage(arr1), .1, 1, 1, c(1, 1, 1), res20,
+      c(1, 1), "Z", "pFDR"),
+    u
+  )
+})
+
+test_that("peak FDR ignores non-finite voxels", {
+  arr <- array(0, c(20, 20, 20))
+  arr[5, 5, 5] <- 4.2
+  arr[5, 5, 6] <- NaN
+  arr[12, 12, 12] <- Inf
+  u <- statFieldThresh(as.antsImage(arr), .05, 1, 1, c(1, 1, 1), res20,
+    c(1, 1), "Z", "pFDR")
+  expect_equal(u, 4.2, tolerance = 1e-6)
+})

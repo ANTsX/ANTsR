@@ -73,6 +73,12 @@ primary height. "pFDR" applies Benjamini-Hochberg at \code{pval} to the
 conditional p-values of the local maxima above that height,
 \eqn{E[EC](z_i) / E[EC](u)}, and returns the observed height of the last
 peak that passes, so the threshold is never below the primary height.
+A local maximum is a connected plateau (full connectivity: 8 neighbours in
+2D, 26 in 3D) of voxels with the same value and no strictly greater
+neighbour outside it; a flat plateau therefore counts as a single peak.
+Non-finite voxels (\code{NA}, \code{NaN}, \code{Inf}, \code{-Inf}) are
+treated as absent, like voxels outside the image: they are never peaks and
+never prevent a finite neighbour from being one.
 "cFDR" keeps the primary height and applies Benjamini-Hochberg to the
 uncorrected cluster-extent p-values of the clusters at that height; the
 smallest passing extent (in voxels) is returned as \code{attr(u, "k")}.

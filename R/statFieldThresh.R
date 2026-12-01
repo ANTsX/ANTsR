@@ -41,6 +41,12 @@
 #' conditional p-values of the local maxima above that height,
 #' \eqn{E[EC](z_i) / E[EC](u)}, and returns the observed height of the last
 #' peak that passes, so the threshold is never below the primary height.
+#' A local maximum is a connected plateau (full connectivity: 8 neighbours in
+#' 2D, 26 in 3D) of voxels with the same value and no strictly greater
+#' neighbour outside it; a flat plateau therefore counts as a single peak.
+#' Non-finite voxels (\code{NA}, \code{NaN}, \code{Inf}, \code{-Inf}) are
+#' treated as absent, like voxels outside the image: they are never peaks and
+#' never prevent a finite neighbour from being one.
 #' "cFDR" keeps the primary height and applies Benjamini-Hochberg to the
 #' uncorrected cluster-extent p-values of the clusters at that height; the
 #' smallest passing extent (in voxels) is returned as \code{attr(u, "k")}.
@@ -196,22 +202,55 @@ statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
   if (length(pass) == 0) NA_integer_ else max(pass)
 }
 
-# values of the local maxima (>= every neighbour, full connectivity) that are
-# at or above height u
+# Values of the local maxima at or above height u, one value per peak.
+#
+# A peak is a connected plateau (full connectivity: 8 neighbours in 2D, 26 in
+# 3D) of voxels sharing the same value, none of whose neighbours outside the
+# plateau is strictly greater.  A single voxel is a plateau of size one, so a
+# flat region of equal maximal value counts as one peak, not one per voxel.
+#
+# Non-finite voxels (NA, NaN, Inf, -Inf) are treated as absent, like voxels
+# outside the image: they are never peaks, never join a plateau, and never
+# stop a finite neighbour from being a peak.
 .int_localMaxima <- function(arr, u) {
   d <- dim(arr)
   if (is.null(d)) d <- length(arr)
   D <- length(d)
-  padded <- array(-Inf, d + 2)
+  v <- as.vector(arr)
+  cand <- which(is.finite(v) & v >= u)
+  if (length(cand) == 0) {
+    return(numeric(0))
+  }
+  # pad by one voxel on every side; absent (padding or non-finite) = -Inf
+  pd <- d + 2
+  padded <- array(-Inf, pd)
   inner <- as.matrix(expand.grid(lapply(d, function(n) seq_len(n) + 1)))
-  padded[inner] <- arr
-  ismax <- arr >= u
+  pidx <- (inner - 1) %*% cumprod(c(1, pd[-D])) + 1
+  padded[pidx] <- ifelse(is.finite(v), v, -Inf)
+  # linear offsets of the 3^D - 1 neighbours in the padded array
   offsets <- as.matrix(expand.grid(rep(list(-1:1), D)))
   offsets <- offsets[rowSums(abs(offsets)) > 0, , drop = FALSE]
-  for (o in seq_len(nrow(offsets))) {
-    nb <- padded[sweep(inner, 2, offsets[o, ], "+")]
-    ismax <- ismax & (as.vector(arr) >= nb)
-  }
-  as.vector(arr)[as.vector(ismax)]
-}
+  loff <- as.vector(offsets %*% cumprod(c(1, pd[-D])))
 
+  cp <- pidx[cand]
+  cv <- v[cand]
+  dominated <- logical(length(cand))
+  for (o in loff) {
+    dominated <- dominated | (padded[cp + o] > cv)
+  }
+  # label plateaus: propagate the smallest label across equal-valued
+  # neighbours until stable
+  labpad <- rep(Inf, prod(pd))
+  lab <- seq_along(cand)
+  repeat {
+    labpad[cp] <- lab
+    old <- lab
+    for (o in loff) {
+      same <- padded[cp + o] == cv
+      lab[same] <- pmin(lab[same], labpad[cp[same] + o])
+    }
+    if (identical(lab, old)) break
+  }
+  peaklabs <- setdiff(unique(lab), unique(lab[dominated]))
+  cv[match(peaklabs, lab)]
+}
