@@ -278,7 +278,7 @@ test_that("antsImage class methods: show, coercions, constructors", {
   expect_error(as.matrix(img, mask = "a"), "binary")
   expect_equal(as.character(img), as.character(c(1, 2, 3, 1, 2, 3)))
   expect_equal(levels(as.factor(img)), c("1", "2", "3"))
-  expect_equal(levels(ANTsR:::factor.antsImage(img, levels = c("3", "2", "1"))), c("3", "2", "1"))
+  expect_equal(levels(factor(img, levels = c("3", "2", "1"))), c("3", "2", "1"))
   expect_equal(ANTsR:::as.matrix.antsImage(img), matrix(c(1, 2, 3, 1, 2, 3), 2))
   expect_error(ANTsR:::as.matrix.antsImage(makeImage(c(2, 2, 2), 1)), "dimension must be 2")
   expect_equal(c(ANTsR:::as.array.antsImage(img, mask = m)), c(2, 3, 2, 3))
