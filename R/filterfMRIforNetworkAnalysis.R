@@ -74,6 +74,23 @@ filterfMRIforNetworkAnalysis <- function(
     print(myusage)
     return(NULL)
   }
+  # Check the network-analysis inputs before the (slow) frequency filtering;
+  # they used to be checked only afterwards.
+  if (!missing(aslmat) && !is.null(labels) && is.null(mask)) {
+    stop("mask is required when labels are given")
+  }
+  if (!missing(aslmat) && !is.null(labels) && !.isNA1(nuisancein)) {
+    .stopIfNA(nuisancein, "nuisancein")
+    if (NROW(nuisancein) != nrow(aslmat)) {
+      stop(
+        "nuisancein has ", NROW(nuisancein), " rows but there are ",
+        nrow(aslmat), " time points"
+      )
+    }
+    if (!is.numeric(as.matrix(nuisancein))) {
+      stop("nuisancein must be numeric")
+    }
+  }
   if (!is.numeric(freqLo) | !is.numeric(freqHi)) {
     print("freqLo/Hi is not numeric type")
     print(myusage)
@@ -111,7 +128,7 @@ filterfMRIforNetworkAnalysis <- function(
   myTimeSeries <- ts(aslmat, frequency = 1 / tr)
   filteredTimeSeries <- frequencyFilterfMRI(aslmat, tr = tr, freqLo = freqLo, freqHi = freqHi, opt = "trig")
   vox <- round(ncol(filteredTimeSeries) * 0.5) #  a test voxel
-  spec.pgram(filteredTimeSeries[, vox], taper = 0, fast = FALSE, detrend = F, demean = F, log = "n")
+  spec.pgram(filteredTimeSeries[, vox], taper = 0, fast = FALSE, detrend = FALSE, demean = FALSE, log = "n")
   temporalvar <- apply(filteredTimeSeries, 2, var)
   wh <- which(temporalvar == 0)
   for (x in wh) {
