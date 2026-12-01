@@ -82,7 +82,12 @@ are the ones most likely to change your results.
   `binarize`; several levels set 1 where the image was 0).
 * FIX: `antsImageRead(file, dimension = )` keeps the file's components
   (multi-channel images were read as scalar images with wrong values); a file
-  ITK cannot read still returns `NA`.
+  ITK cannot read still returns `NA`. `antsImageRead()` without `dimension`
+  and `antsImageHeaderInfo()` give an error instead of crashing R for a file
+  whose format ITK cannot identify (e.g. a `.nrrd` file that is not NRRD);
+  with ANTsRCore < 0.8.6 ITK reads the whole file first to check this.
+  Reading a multi-component image with `dimension` below the file's is now
+  an error (for NIfTI files it corrupted memory and could crash R later).
   `iMath()` errors clearly for listed but unimplemented operations.
 
 ### Patches and cropping

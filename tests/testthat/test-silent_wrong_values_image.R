@@ -610,7 +610,7 @@ test_that("antsApplyTransformsToPoints rejects unreadable or mismatched transfor
     sprintf(".libPaths(%s)", paste(deparse(.libPaths()), collapse = "")),
     "suppressMessages(library(ANTsR))",
     code,
-    "cat(if (inherits(r, 'try-error') || identical(r, NA)) 'RECOVERABLE' else 'NO-ERROR')"
+    "cat(if (inherits(r, 'try-error') || identical(r, NA)) 'RECOVERABLE' else 'NO-ERROR', '\\n')"
   ), script)
   suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
     c("--vanilla", shQuote(script)),
@@ -645,6 +645,99 @@ test_that("unreadable images and transforms give an R error, not a crash", {
     expect_true(any(grepl("RECOVERABLE", out)), info = info)
   }
   unlink(c(badmat, badnrrd, badmha, w3))
+})
+
+test_that("antsImageRead() of an unreadable file errors or returns NA, not a crash", {
+  skip_on_cran()
+  q <- function(f) deparse(normalizePath(f, winslash = "/"))
+  # a file whose format ITK cannot identify (no ImageIO accepts it) ...
+  junk <- tempfile(fileext = ".nrrd")
+  writeLines("not an image", junk)
+  # ... and an NRRD file with a corrupt header
+  badhdr <- tempfile(fileext = ".nrrd")
+  writeLines(c("NRRD0004", "type: garbage", "dimension: zz", "sizes: x y"),
+    badhdr)
+  bad <- c(junk = junk, badhdr = badhdr)
+  read <- function(f, dim = NULL) {
+    sprintf("r <- try(antsImageRead(%s%s), silent = TRUE)", q(f),
+      if (is.null(dim)) "" else paste0(", dimension = ", dim))
+  }
+  cases <- c(
+    setNames(sprintf("r <- try(antsImageHeaderInfo(%s), silent = TRUE)",
+      vapply(bad, q, "")), paste0("header_", names(bad))),
+    setNames(vapply(bad, read, ""), paste0("default_", names(bad))),
+    setNames(vapply(bad, read, "", dim = 2), paste0("dim2_", names(bad))),
+    setNames(vapply(bad, read, "", dim = 3), paste0("dim3_", names(bad))),
+    setNames(vapply(bad, read, "", dim = 4), paste0("dim4_", names(bad)))
+  )
+  for (case in names(cases)) {
+    out <- .int_runIsolated(cases[[case]])
+    info <- paste(c(case, out), collapse = "\n")
+    expect_null(attr(out, "status"), info = info)
+    expect_true(any(grepl("RECOVERABLE", out)), info = info)
+  }
+  # the default read is an error (with dimension = it returns NA)
+  out <- .int_runIsolated(c(read(junk),
+    "cat(if (inherits(r, 'try-error')) 'ERROR', '\\n')"))
+  expect_true(any(grepl("^ERROR", out)), info = paste(out, collapse = "\n"))
+  unlink(bad)
+})
+
+test_that("antsImageRead() with a mismatched dimension does not crash", {
+  skip_on_cran()
+  q <- function(f) deparse(normalizePath(f, winslash = "/"))
+  imgs <- list(
+    d2 = makeImage(c(5, 6), 1), d3 = makeImage(c(5, 6, 7), 1),
+    d4 = makeImage(c(3, 4, 5, 6), 1),
+    v3 = mergeChannels(list(makeImage(c(4, 4, 4), 1), makeImage(c(4, 4, 4), 2)))
+  )
+  files <- character(0)
+  for (ext in c(".nii.gz", ".nrrd", ".mha")) {
+    for (nm in names(imgs)) {
+      f <- tempfile(fileext = ext)
+      antsImageWrite(imgs[[nm]], f)
+      files[paste0(nm, ext)] <- f
+    }
+  }
+  for (nm in names(files)) {
+    filedim <- as.integer(substr(nm, 2, 2))
+    for (dim in setdiff(2:4, filedim)) {
+      case <- paste0(nm, " read with dimension = ", dim)
+      out <- .int_runIsolated(c(
+        sprintf("r <- try(antsImageRead(%s, dimension = %d), silent = TRUE)",
+          q(files[[nm]]), dim),
+        "if (is.antsImage(r)) cat('DIM', length(dim(r)), '\\n')",
+        # memory corrupted by the read may only crash a later native call
+        sprintf("h <- antsImageHeaderInfo(%s)", q(files[[nm]]))
+      ))
+      info <- paste(c(case, out), collapse = "\n")
+      expect_null(attr(out, "status"), info = info)
+      if (startsWith(nm, "v") && dim < filedim) {
+        # a multi-component image can't be read into fewer dimensions
+        expect_true(any(grepl("RECOVERABLE", out)), info = info)
+      } else {
+        expect_true(any(grepl(paste0("^DIM ", dim), out)), info = info)
+      }
+    }
+  }
+  unlink(files)
+})
+
+test_that("ANTsRCore's header reader errors on a file ITK cannot identify", {
+  skip_on_cran()
+  # ANTsRCore < 0.8.6 crashes here; ANTsR guards it in antsImageHeaderInfo()
+  skip_if(utils::packageVersion("ANTsRCore") < "0.8.6",
+    "needs ANTsRCore >= 0.8.6")
+  junk <- tempfile(fileext = ".nrrd")
+  writeLines("not an image", junk)
+  out <- .int_runIsolated(sprintf(
+    "r <- try(ANTsRCore::AntsImageHeaderInfo(%s), silent = TRUE)",
+    deparse(normalizePath(junk, winslash = "/"))
+  ))
+  info <- paste(out, collapse = "\n")
+  expect_null(attr(out, "status"), info = info)
+  expect_true(any(grepl("RECOVERABLE", out)), info = info)
+  unlink(junk)
 })
 
 test_that("a truncated NIfTI displacement field is an error, not the identity", {
