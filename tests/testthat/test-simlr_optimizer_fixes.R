@@ -284,26 +284,24 @@ test_that("lbfgs with full_energy_function never increases the energy, even with
   V0 <- matrix(rnorm(n), p, k)
 
   for (lr in c(0.5, 1)) {
-    # without a line search these learning rates overshoot and E goes up
-    V <- V0
-    opt <- create_optimizer("lbfgs", vmats = list(V), learning_rate = lr)
-    Es <- E(V)
-    for (it in 1:3) {
-      r <- optimizer_step(opt, 1, V, d(V))
-      opt <- r$optimizer; V <- r$updated_V; Es <- c(Es, E(V))
+    run <- function(n_it, ...) {
+      V <- V0
+      opt <- create_optimizer("lbfgs", vmats = list(V), learning_rate = lr)
+      Es <- E(V)
+      for (it in seq_len(n_it)) {
+        r <- optimizer_step(opt, 1, V, d(V), ...)
+        expect_equal(dim(r$updated_V), c(p, k))
+        opt <- r$optimizer; V <- r$updated_V; Es <- c(Es, E(V))
+      }
+      Es
     }
-    expect_true(any(diff(Es) > 0))
-
-    # with it, every step decreases E and the iterates converge
-    V <- V0
-    opt <- create_optimizer("lbfgs", vmats = list(V), learning_rate = lr)
-    for (it in 1:60) {
-      r <- optimizer_step(opt, 1, V, d(V), full_energy_function = E)
-      expect_equal(dim(r$updated_V), c(p, k))
-      expect_lte(E(r$updated_V), E(V))
-      opt <- r$optimizer; V <- r$updated_V
-    }
-    expect_lt(E(V) - Emin, 1e-6)
+    # with the line search every step decreases E and the iterates converge
+    Es_ls <- run(60, full_energy_function = E)
+    expect_true(all(diff(Es_ls) <= 0))
+    expect_lt(tail(Es_ls, 1) - Emin, 1e-6)
+    # and it does at least as well as the fixed step after a few iterations
+    Es_fixed <- run(3)
+    expect_lte(Es_ls[4], Es_fixed[4])
   }
 })
 

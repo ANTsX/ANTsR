@@ -681,7 +681,8 @@ optimizer_step.lbfgs <- function(optimizer, i, V_current, descent_gradient,
   g_vec <- -d_vec  # ascent gradient of E
 
   n <- length(V_vec)
-  if (is.null(state$H) || !is.matrix(state$H) || nrow(state$H) != n) {
+  if (is.null(state$H) || !is.matrix(state$H) || !is.numeric(state$H) ||
+      nrow(state$H) != n || ncol(state$H) != n) {
     state$H <- diag(n)
   }
 
@@ -1048,7 +1049,8 @@ optimizer_step.nadam <- function(optimizer, i, V_current, descent_gradient, ...)
   lam <- eg$values
   denom <- outer(lam, lam, "+")
   Ct <- crossprod(Q, C %*% Q)
-  St <- ifelse(abs(denom) > eps * max(1, max(abs(lam))), Ct / denom, 0)
+  St <- Ct / denom
+  St[abs(denom) <= eps * max(1, max(abs(lam)))] <- 0
   S <- Q %*% St %*% t(Q)
   D - V %*% S
 }
