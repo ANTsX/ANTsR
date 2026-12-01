@@ -360,18 +360,21 @@ antsApplyTransforms <- function(
           tx@components, ")")
       }
       tfile <- tempfile(fileext = ".nii.gz")
+      # register the path before writing so a writer that leaves a partial
+      # file behind and then errors is still cleaned up
+      tempfiles <<- c(tempfiles, tfile)
       antsImageWrite(tx, tfile)
     } else if (inherits(tx, "antsrTransform")) {
       # only matrix-offset (linear) transforms can be stored in .mat files;
       # composite, displacement-field and other transforms need HDF5
       ext <- if (.int_isLinearTransformType(tx@type)) ".mat" else ".h5"
       tfile <- tempfile(fileext = ext)
+      tempfiles <<- c(tempfiles, tfile)
       writeAntsrTransform(tx, tfile)
     } else {
       stop("transformlist[[", i, "]] must be a filename, an antsImage ",
         "displacement field, or an antsrTransform")
     }
-    tempfiles <<- c(tempfiles, tfile)
     tfile
   }, character(1))
   done <- TRUE

@@ -96,6 +96,29 @@ test_that("temporary files are removed when a later transform is invalid", {
   expect_length(setdiff(list.files(tempdir()), before), 0)
 })
 
+test_that("partial files are removed when a transform writer errors", {
+  written <- character(0)
+  partial_writer <- function(x, filename, ...) {
+    writeLines("partial", filename)
+    written <<- c(written, filename)
+    stop("simulated write failure")
+  }
+  local_mocked_bindings(
+    writeAntsrTransform = partial_writer,
+    antsImageWrite = partial_writer
+  )
+  expect_error(
+    .int_transformlistToFiles(list(affine)),
+    "simulated write failure"
+  )
+  expect_error(
+    antsApplyTransforms(fixed, moving, list(field, affine)),
+    "simulated write failure"
+  )
+  expect_length(written, 2)
+  expect_false(any(file.exists(written)))
+})
+
 test_that("composite antsrTransform objects are applied, not silently skipped", {
   img <- makeImage(c(20, 20), 0)
   img[10, 10] <- 5
