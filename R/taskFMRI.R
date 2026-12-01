@@ -9,7 +9,10 @@
 #'
 #'
 #' @param mat input matrix (time by voxels)
-#' @param hrf input hrf
+#' @param hrf input hrf: one value per time point (row of \code{mat}).
+#' Its effect must be estimable, so an error is raised if it is constant
+#' (aliased with the intercept) or a linear combination of the nuisance
+#' predictors in the model.
 #' @param myvars output of getfMRInuisanceVariables: a list with
 #' \code{nuisancevariables} (matrix of nuisance predictors, e.g. the
 #' \code{denoisingParams1}, \code{denoisingParams2}, ... columns produced by
@@ -67,6 +70,16 @@ taskFMRI <- function(
   }
   mat <- as.matrix(mat)
   nt <- nrow(mat)
+  hrf <- as.numeric(hrf)
+  if (length(hrf) != nt) {
+    stop(
+      "hrf has length ", length(hrf), " but mat has ", nt,
+      " time points (rows); they must match"
+    )
+  }
+  if (any(!is.finite(hrf))) {
+    stop("hrf contains non-finite values (NA, NaN or Inf)")
+  }
   .asPredictors <- function(x, prefix) {
     if (is.null(x) || all(is.na(x))) {
       return(NULL)
@@ -93,10 +106,12 @@ taskFMRI <- function(
   if (all(is.na(myformula))) {
     myformula <- paste(paste0("`", colnames(desmat), "`"), collapse = " + ")
   }
+  # the hrf effect must be estimable before residualizing against it
+  .taskCheckHRF(cbind(hrf = hrf, desmat), myformula)
   if (residualizedesignmatrix) {
-    desmat <- residuals(lm(desmat ~ as.numeric(hrf)))
+    desmat <- residuals(lm(desmat ~ hrf))
   }
-  desmat <- cbind(hrf = as.numeric(hrf), desmat)
+  desmat <- cbind(hrf = hrf, desmat)
   myformhrf <- as.formula(paste("amat ~ hrf + ", myformula))
   amat <- mat
   adesmat <- desmat
@@ -125,6 +140,7 @@ taskFMRI <- function(
       "; final: ", paste(signif(arcoefs, 3), collapse = ", "))
   }
   # final glm: (filtered) response on the full (filtered) design
+  .taskCheckHRF(adesmat, myformula)
   fit <- lm(myformhrf, data = data.frame(adesmat, check.names = FALSE))
   sm <- summary(fit)
   if (ncol(amat) == 1) {
@@ -139,6 +155,37 @@ taskFMRI <- function(
     beta = tstat, tstat = tstat, coef = coefs,
     fmrimat = amat, adesmat = adesmat
   ))
+}
+
+# stop with a clear message when the hrf coefficient cannot be estimated in
+# the model ~ hrf + <myformula> on `design`: a constant (zero-variance) hrf
+# is aliased with the intercept, and an hrf that is a linear combination of
+# the nuisance terms is aliased with them.  Either way lm() drops a column
+# and there is no hrf coefficient or t-statistic to report.
+.taskCheckHRF <- function(design, myformula) {
+  design <- data.frame(design, check.names = FALSE)
+  X <- model.matrix(as.formula(paste("~ hrf +", myformula)), data = design)
+  h <- X[, "hrf"]
+  ss <- sum((h - mean(h))^2)
+  if (!is.finite(ss) || ss <= .Machine$double.eps * max(1, sum(h^2))) {
+    stop(
+      "hrf is constant (zero variance), so its effect is aliased with the ",
+      "intercept and cannot be estimated; check the onsets, durations and ",
+      "number of scans passed to hemodynamicRF()",
+      call. = FALSE
+    )
+  }
+  others <- X[, colnames(X) != "hrf", drop = FALSE]
+  rss <- sum(lm.fit(others, h)$residuals^2)
+  if (rss <= sqrt(.Machine$double.eps) * ss) {
+    stop(
+      "hrf is a linear combination of the nuisance predictors in the model ",
+      "(rank-deficient design), so its effect cannot be estimated; remove ",
+      "nuisance terms that duplicate the task regressor or set myformula",
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
 }
 
 # apply the AR whitening operator x_t - sum_k a_k x_{t-k} to every column;

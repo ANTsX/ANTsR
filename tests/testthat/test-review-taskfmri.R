@@ -81,3 +81,34 @@ test_that("temporalwhiten handles fewer selected lags and order 0", {
   expect_equal(temporalwhiten(x, 0), x)
   expect_false(anyNA(temporalwhiten(x[1:3, , drop = FALSE], 5)))
 })
+
+test_that("taskFMRI stops clearly when the hrf effect is unestimable", {
+  set.seed(4)
+  nt <- 40
+  mat <- matrix(rnorm(nt * 5), nt)
+  myvars <- list(nuisancevariables = cbind(n1 = rnorm(nt)), globalsignal = rnorm(nt))
+  # a constant hrf is aliased with the intercept (previously "subscript out
+  # of bounds" from the missing hrf row of the coefficient table)
+  for (h in list(rep(1, nt), rep(0, nt))) {
+    expect_error(taskFMRI(mat, h, myvars), "hrf is constant")
+    expect_error(taskFMRI(mat[, 1, drop = FALSE], h, myvars), "hrf is constant")
+    expect_error(
+      suppressMessages(taskFMRI(mat, h, myvars, correctautocorr = TRUE)),
+      "hrf is constant"
+    )
+    expect_error(
+      taskFMRI(mat, h, myvars, residualizedesignmatrix = TRUE),
+      "hrf is constant"
+    )
+  }
+  # an hrf that duplicates a nuisance predictor is not estimable either
+  h <- rnorm(nt)
+  mv <- myvars
+  mv$nuisancevariables <- cbind(n1 = 2 * h + 1)
+  expect_error(taskFMRI(mat, h, mv), "linear combination of the nuisance")
+  # but the same nuisance term is fine when left out of myformula
+  expect_length(taskFMRI(mat, h, mv, myformula = "globalsignal")$tstat, 5)
+  # length and finiteness are checked up front
+  expect_error(taskFMRI(mat, rnorm(nt - 1), myvars), "must match")
+  expect_error(taskFMRI(mat, c(NA, rnorm(nt - 1)), myvars), "non-finite")
+})

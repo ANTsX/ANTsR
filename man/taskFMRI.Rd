@@ -16,7 +16,10 @@ taskFMRI(
 \arguments{
 \item{mat}{input matrix (time by voxels)}
 
-\item{hrf}{input hrf}
+\item{hrf}{input hrf: one value per time point (row of \code{mat}).
+Its effect must be estimable, so an error is raised if it is constant
+(aliased with the intercept) or a linear combination of the nuisance
+predictors in the model.}
 
 \item{myvars}{output of getfMRInuisanceVariables: a list with
 \code{nuisancevariables} (matrix of nuisance predictors, e.g. the
