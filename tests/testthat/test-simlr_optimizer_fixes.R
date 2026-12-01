@@ -187,3 +187,87 @@ test_that("nsa_flow never returns a point worse than its start", {
     expect_lte(0.5 * sum((r$Y - X0)^2), e0 + 1e-12)
   }
 })
+
+test_that("lbfgs: first step moves along the supplied descent direction, lr applied once", {
+  # E(V) = sum(V^2); descent gradient d = -grad(E) = -2 V.
+  E <- function(V) sum(V^2)
+  V <- c(1, 2)
+  opt <- create_optimizer("lbfgs", vmats = list(V))
+  r <- optimizer_step(opt, 1, V, -2 * V, learning_rate = 0.5)
+  # Previously this went uphill to c(1.5, 3) with E = 11.25.
+  expect_lt(E(r$updated_V), E(V))
+  expect_equal(r$updated_V, V + 0.5 * (-2 * V))  # = c(0, 0)
+  expect_equal(E(r$updated_V), 0)
+
+  # learning_rate stored in params is used the same way
+  opt2 <- create_optimizer("lbfgs", vmats = list(V), learning_rate = 0.25)
+  r2 <- optimizer_step(opt2, 1, V, -2 * V)
+  expect_equal(r2$updated_V, V + 0.25 * (-2 * V))
+})
+
+test_that("lbfgs: later step uses the curvature pair and still decreases sum(V^2)", {
+  E <- function(V) sum(V^2)
+  d <- function(V) -2 * V
+  V0 <- c(1, 2)
+  opt <- create_optimizer("lbfgs", vmats = list(V0), learning_rate = 0.25)
+  r1 <- optimizer_step(opt, 1, V0, d(V0))
+  V1 <- r1$updated_V
+  expect_lt(E(V1), E(V0))
+  expect_equal(r1$optimizer$state[[1]]$H, diag(2))  # no curvature yet
+
+  r2 <- optimizer_step(r1$optimizer, 1, V1, d(V1))
+  V2 <- r2$updated_V
+  H <- r2$optimizer$state[[1]]$H
+  # The pair (s, y) with y the ASCENT-gradient difference satisfies s'y > 0,
+  # so H was updated, and the secant condition H y = s holds.
+  expect_false(isTRUE(all.equal(H, diag(2))))
+  s <- V1 - V0
+  y <- -(d(V1) - d(V0))
+  expect_gt(sum(s * y), 0)
+  expect_equal(as.vector(H %*% y), s)
+  expect_lt(E(V2), E(V1))
+  # The step is lr * H d (lr applied once)
+  expect_equal(V2, V1 + 0.25 * as.vector(H %*% d(V1)))
+})
+
+test_that("lbfgs decreases a non-isotropic quadratic on every step, including curvature steps", {
+  set.seed(452)
+  p <- 4; k <- 2; n <- p * k
+  Q <- qr.Q(qr(matrix(rnorm(n * n), n, n)))
+  A <- Q %*% diag(c(1, 2, 5, 10, 20, 40, 60, 80)) %*% t(Q)
+  b <- rnorm(n)
+  E <- function(V) { v <- as.vector(V); 0.5 * sum(v * (A %*% v)) - sum(b * v) }
+  d <- function(V) matrix(-(A %*% as.vector(V) - b), p, k)
+
+  V <- matrix(rnorm(n), p, k)
+  opt <- create_optimizer("lbfgs", vmats = list(V), learning_rate = 0.01)
+  n_curv <- 0
+  for (it in 1:20) {
+    H_before <- if (is.null(opt$state[[1]]$H)) diag(n) else opt$state[[1]]$H
+    r <- optimizer_step(opt, 1, V, d(V))
+    expect_equal(dim(r$updated_V), c(p, k))
+    expect_lt(E(r$updated_V), E(V))
+    if (!isTRUE(all.equal(r$optimizer$state[[1]]$H, H_before))) {
+      n_curv <- n_curv + 1
+      # curvature-scaled step is still a descent direction
+      p_dir <- as.vector(r$updated_V - V)
+      expect_gt(sum(p_dir * as.vector(d(V))), 0)
+    }
+    opt <- r$optimizer
+    V <- r$updated_V
+  }
+  expect_gte(n_curv, 15)  # curvature pairs were actually used
+})
+
+test_that("lbfgs falls back to the descent direction when the curvature condition fails", {
+  # A concave pair (s'y < 0) must not update H; the step is lr * d.
+  V0 <- c(1, 1)
+  opt <- create_optimizer("lbfgs", vmats = list(V0), learning_rate = 0.1)
+  r1 <- optimizer_step(opt, 1, V0, c(1, 0))   # d = (1, 0) -> V1 = (1.1, 1)
+  V1 <- r1$updated_V
+  d1 <- c(2, 0)                                # |grad| grows along s: s'y < 0
+  expect_lt(sum((V1 - V0) * (-(d1) - (-c(1, 0)))), 0)
+  r2 <- optimizer_step(r1$optimizer, 1, V1, d1)
+  expect_equal(r2$optimizer$state[[1]]$H, diag(2))
+  expect_equal(r2$updated_V, V1 + 0.1 * d1)
+})

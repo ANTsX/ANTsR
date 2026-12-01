@@ -646,53 +646,67 @@ optimizer_step.adadelta <- function(optimizer, i, V_current, descent_gradient, .
 
 #' @export
 optimizer_step.lbfgs <- function(optimizer, i, V_current, descent_gradient, ...) {
-  # Naive memory-1 L-BFGS optimizer, works for vector or matrix parameters
+  # Quasi-Newton (BFGS inverse-Hessian) step on the flattened parameters.
+  # Works for vector or matrix parameters.
+  #
+  # Sign convention: `descent_gradient` is d = -grad(E). The curvature pair
+  # therefore uses the ASCENT gradient g = -d:
+  #   s = V_k - V_{k-1},   y = g_k - g_{k-1} = -(d_k - d_{k-1}),
+  # so that s'y > 0 for a convex E. The search direction is
+  #   p = -H g = H d,
+  # which is a descent direction whenever H is positive definite (the BFGS
+  # update keeps it so when s'y > 0). On the first step, or when the curvature
+  # condition fails, the step falls back to the supplied descent direction d
+  # (i.e. H = I for this step). The learning rate scales the step exactly once:
+  #   V_{k+1} = V_k + lr * p.
   state <- optimizer$state[[i]]
   params <- optimizer$params
   args <- list(...)
   lr <- args$learning_rate %||% params$learning_rate %||% 0.1
-  
+
   # Save original shape
   orig_dim <- dim(V_current)
-  
+
   # Flatten to vector
   V_vec <- as.vector(V_current)
-  g_vec <- as.vector(descent_gradient)
-  
-  # Initialize state
-  state$prev_V <- state$prev_V %||% V_vec
-  state$prev_g <- state$prev_g %||% g_vec
-  state$H <- state$H %||% diag(length(V_vec))
-  
-  # Compute differences
-  s <- V_vec - state$prev_V
-  y <- g_vec - state$prev_g
-  
-  if (sum(y * s) > 1e-12) {
-    rho <- 1 / sum(y * s)
-    I <- diag(length(s))
-    H_new <- (I - rho * tcrossprod(s, y)) %*% state$H %*% (I - rho * tcrossprod(y, s)) + rho * tcrossprod(s)
-    state$H <- H_new
-    step_dir <- - H_new %*% g_vec
-  } else {
-    step_dir <- - lr * g_vec  # fallback
+  d_vec <- as.vector(descent_gradient)
+  g_vec <- -d_vec  # ascent gradient of E
+
+  n <- length(V_vec)
+  if (is.null(state$H) || !is.matrix(state$H) || nrow(state$H) != n) {
+    state$H <- diag(n)
   }
-  
-  # Apply step
+
+  step_dir <- d_vec  # fallback: the supplied descent direction
+  if (!is.null(state$prev_V) && !is.null(state$prev_g) &&
+      length(state$prev_V) == n && length(state$prev_g) == n) {
+    s <- V_vec - state$prev_V
+    y <- g_vec - state$prev_g
+    sy <- sum(s * y)
+    if (is.finite(sy) && sy > 1e-12) {
+      rho <- 1 / sy
+      I <- diag(n)
+      state$H <- (I - rho * tcrossprod(s, y)) %*% state$H %*%
+        (I - rho * tcrossprod(y, s)) + rho * tcrossprod(s)
+      step_dir <- as.vector(state$H %*% d_vec)
+    }
+  }
+
+  # Apply step (learning rate applied once)
   V_vec_new <- V_vec + lr * step_dir
-  
+
   # Reshape back to original shape
   if (!is.null(orig_dim)) {
     updated_V <- matrix(V_vec_new, nrow = orig_dim[1], ncol = orig_dim[2])
   } else {
     updated_V <- V_vec_new
   }
-  
-  # Save state
+
+  # Save state (ascent gradient, for the next curvature pair)
   state$prev_V <- V_vec
   state$prev_g <- g_vec
   optimizer$state[[i]] <- state
-  
+
   return(list(updated_V = updated_V, optimizer = optimizer))
 }
 

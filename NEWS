@@ -268,7 +268,11 @@
   never tried `-d`; `lookahead` discarded Adam's moment estimates; several
   optimizers ignored the `learning_rate` / `myit` passed by `simlr()` and
   `nsa_flow()`; `estimate_learning_rate_nsa()` searched along the ascent
-  direction and returned the lower bound of its search range.
+  direction and returned the lower bound of its search range; `lbfgs` stepped
+  uphill on its first step (and whenever the curvature condition failed),
+  applied the learning rate twice, and built its curvature pairs from the
+  descent rather than the ascent gradient, so the BFGS update never ran on
+  convex objectives.
 
 * FIX: `invariant_orthogonality_defect()` is now the scale-invariant version
   (a non-normalized duplicate in `simlr.R` was masking it), and
