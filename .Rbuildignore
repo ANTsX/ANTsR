@@ -35,3 +35,4 @@ code_of_conduct.md
 ^check_results\.rds$
 ^dev$
 ^\.claude$
+^_pkgdown\.yml$

@@ -30,7 +30,7 @@ test_that("aslPerfusion estimates positive perfusion with denoiser + robust", {
   expect_equal(dim(moco$moco_params), c(40, 14))
   expect_equal(names(moco$moco_params)[1:3], c("MetricPre", "MetricPost", "MOCOparam1"))
   out <- NULL
-  capture.output(suppressWarnings(
+  capture.output(suppress_warnings_except_n3(
     out <- aslPerfusion(a$img,
       mask = a$mask, moco_results = moco, skip = 1,
       ncompcor = 2, dorobust = 0.9, useDenoiser = 2:3, verbose = TRUE
@@ -67,7 +67,7 @@ test_that("aslPerfusion non-robust path, argument checks", {
   ))
   expect_true(is.na(res))
   out <- NULL
-  capture.output(suppressWarnings(
+  capture.output(suppress_warnings_except_n3(
     out <- aslPerfusion(a$img,
       moco_results = moco, dorobust = 0,
       checkmeansignal = 0, maskThresh = 0.5

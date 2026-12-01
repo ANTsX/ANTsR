@@ -40,6 +40,10 @@ test_that("n3 bias field corrections", {
   expect_error(n3BiasFieldCorrection2(bimg * 0 + 1), "no variation")
   n3o <- n3BiasFieldCorrection(bimg, 2)
   expect_equal(dim(n3o), c(24, 24))
+  # a downsample factor too large for the image makes ANTs fail
+  small <- makeImage(c(10, 10), rnorm(100))
+  expect_warning(bad <- n3BiasFieldCorrection(small, 6), "uncorrected")
+  expect_equal(as.array(bad), as.array(small))
 })
 
 test_that("multiLabelMorphology preserves labels", {
