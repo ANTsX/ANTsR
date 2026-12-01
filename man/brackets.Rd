@@ -29,6 +29,16 @@
 \alias{[<-,antsImage,missing,numeric,array-method}
 \alias{[<-,antsImage,numeric,missing,numeric-method}
 \alias{[<-,antsImage,missing,numeric,numeric-method}
+\alias{[<-,antsImage,NULL,missing,numeric-method}
+\alias{[<-,antsImage,missing,NULL,numeric-method}
+\alias{[<-,antsImage,missing,missing,numeric-method}
+\alias{[<-,antsImage,numeric,numeric,array-method}
+\alias{[<-,antsImage,numeric,NULL,array-method}
+\alias{[<-,antsImage,NULL,numeric,array-method}
+\alias{[<-,antsImage,NULL,NULL,array-method}
+\alias{[<-,antsImage,NULL,missing,array-method}
+\alias{[<-,antsImage,missing,NULL,array-method}
+\alias{[<-,antsImage,missing,missing,array-method}
 \alias{[,antsImage,NULL,ANY,ANY-method}
 \alias{[,antsImage,antsImage,ANY,ANY-method}
 \alias{[,ANY,antsImage,ANY,ANY-method}
@@ -50,6 +60,10 @@
 \alias{[,antsImage,numeric,missing-method}
 \alias{[,antsImage,missing,missing,ANY-method}
 \alias{[,antsImage,missing,missing-method}
+\alias{[,antsImage,NULL,missing,ANY-method}
+\alias{[,antsImage,NULL,missing-method}
+\alias{[,antsImage,missing,NULL,ANY-method}
+\alias{[,antsImage,missing,NULL-method}
 \title{Extract or Replace Parts of antsImage Object}
 \usage{
 \S4method{[}{antsImage,NULL,ANY,ANY}(x, i, j, ...) <- value
@@ -88,6 +102,26 @@
 
 \S4method{[}{antsImage,missing,numeric,numeric}(x, i, j, ...) <- value
 
+\S4method{[}{antsImage,NULL,missing,numeric}(x, i, j, ...) <- value
+
+\S4method{[}{antsImage,missing,NULL,numeric}(x, i, j, ...) <- value
+
+\S4method{[}{antsImage,missing,missing,numeric}(x, i, j, ...) <- value
+
+\S4method{[}{antsImage,numeric,numeric,array}(x, i, j, ...) <- value
+
+\S4method{[}{antsImage,numeric,NULL,array}(x, i, j, ...) <- value
+
+\S4method{[}{antsImage,NULL,numeric,array}(x, i, j, ...) <- value
+
+\S4method{[}{antsImage,NULL,NULL,array}(x, i, j, ...) <- value
+
+\S4method{[}{antsImage,NULL,missing,array}(x, i, j, ...) <- value
+
+\S4method{[}{antsImage,missing,NULL,array}(x, i, j, ...) <- value
+
+\S4method{[}{antsImage,missing,missing,array}(x, i, j, ...) <- value
+
 \S4method{[}{antsImage,NULL,ANY,ANY}(x, i, j, ..., drop = TRUE)
 
 \S4method{[}{antsImage,antsImage,ANY,ANY}(x, i, j, ..., drop = TRUE)
@@ -123,6 +157,10 @@
 \S4method{[}{antsImage,numeric,missing,ANY}(x, i, j, k = NA, l = NA, ..., drop)
 
 \S4method{[}{antsImage,missing,missing,ANY}(x, i, j, k = NA, l = NA, ..., drop)
+
+\S4method{[}{antsImage,NULL,missing,ANY}(x, i, j, ..., drop = TRUE)
+
+\S4method{[}{antsImage,missing,NULL,ANY}(x, i, j, ..., drop = TRUE)
 }
 \arguments{
 \item{x}{antsImage}

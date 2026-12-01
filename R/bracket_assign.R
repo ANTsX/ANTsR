@@ -15,6 +15,26 @@
   }
 }
 
+# Numeric, NULL and missing subscripts in any dimension (img[1, ] <- v,
+# img3[, , 2] <- v, img[1:2, c(1, 3)] <- v) go through .set_pixels(), which
+# fills a missing subscript with the whole dimension and sets nothing for an
+# empty one. The subscripts can be empty in `...` too, as in img3[, , 2].
+.bracket_set_method <- function(x, i, j, ..., value) {
+  .check_assign_subscripts(x, nargs() - 2L)
+  s <- .collect_subscripts(i, j, ...)
+  .set_pixels(x, s$subs, s$miss, value)
+}
+
+# As .bracket_set_method, but img[NULL] <- value (one subscript) keeps the
+# `[<-,antsImage,NULL-method` behaviour.
+.bracket_set_method_null <- function(x, i, j, ..., value) {
+  if (!missing(i) && is.null(i) && nargs() == 3L) {
+    region <- new("antsRegion", index = integer(), size = integer())
+    return(ANTsRCore::antsImage_SetRegion(x, logical(0), region, value))
+  }
+  .bracket_set_method(x, i, j, ..., value = value)
+}
+
 #' @rdname brackets
 #' @aliases [<-,antsImage,NULL-method
 setMethod(
@@ -196,11 +216,7 @@ setMethod(
     j = "NULL",
     value = "numeric"
   ),
-  definition = function(x, i, j, ..., value) {
-    .check_assign_subscripts(x, nargs() - 2L)
-    temp <- antsSetPixels(x, i, j, ..., value = value)
-    return(temp)
-  }
+  definition = .bracket_set_method
 )
 
 #' @rdname brackets
@@ -219,11 +235,7 @@ setMethod(
     j = "numeric",
     value = "numeric"
   ),
-  definition = function(x, i, j, ..., value) {
-    .check_assign_subscripts(x, nargs() - 2L)
-    temp <- antsSetPixels(x, i, j, ..., value = value)
-    return(temp)
-  }
+  definition = .bracket_set_method
 )
 
 #' @rdname brackets
@@ -236,11 +248,7 @@ setMethod(
     j = "NULL",
     value = "numeric"
   ),
-  definition = function(x, i, j, ..., value) {
-    .check_assign_subscripts(x, nargs() - 2L)
-    temp <- antsSetPixels(x, i, j, ..., value = value)
-    return(temp)
-  }
+  definition = .bracket_set_method
 )
 
 
@@ -254,11 +262,7 @@ setMethod(
     j = "numeric",
     value = "numeric"
   ),
-  definition = function(x, i, j, ..., value) {
-    .check_assign_subscripts(x, nargs() - 2L)
-    temp <- antsSetPixels(x, i, j, ..., value = value)
-    return(temp)
-  }
+  definition = .bracket_set_method
 )
 
 
@@ -275,12 +279,7 @@ setMethod(
     j = "missing",
     value = "array"
   ),
-  definition = function(x, i, j, ..., value) {
-    .check_assign_subscripts(x, nargs() - 2L)
-    j <- seq(dim(x)[2])
-    temp <- antsSetPixels(x, i, j, ..., value = value)
-    return(temp)
-  }
+  definition = .bracket_set_method
 )
 
 
@@ -297,12 +296,7 @@ setMethod(
     j = "numeric",
     value = "array"
   ),
-  definition = function(x, i, j, ..., value) {
-    .check_assign_subscripts(x, nargs() - 2L)
-    i <- seq(dim(x)[1])
-    temp <- antsSetPixels(x, i, j, ..., value = value)
-    return(temp)
-  }
+  definition = .bracket_set_method
 )
 
 
@@ -319,12 +313,7 @@ setMethod(
     j = "missing",
     value = "numeric"
   ),
-  definition = function(x, i, j, ..., value) {
-    .check_assign_subscripts(x, nargs() - 2L)
-    j <- seq(dim(x)[2])
-    temp <- antsSetPixels(x, i, j, ..., value = value)
-    return(temp)
-  }
+  definition = .bracket_set_method
 )
 
 
@@ -341,10 +330,85 @@ setMethod(
     j = "numeric",
     value = "numeric"
   ),
-  definition = function(x, i, j, ..., value) {
-    .check_assign_subscripts(x, nargs() - 2L)
-    i <- seq(dim(x)[1])
-    temp <- antsSetPixels(x, i, j, ..., value = value)
-    return(temp)
-  }
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,NULL,missing,numeric-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "NULL", j = "missing", value = "numeric"),
+  definition = .bracket_set_method_null
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,missing,NULL,numeric-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "missing", j = "NULL", value = "numeric"),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,missing,missing,numeric-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "missing", j = "missing", value = "numeric"),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,numeric,numeric,array-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "numeric", j = "numeric", value = "array"),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,numeric,NULL,array-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "numeric", j = "NULL", value = "array"),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,NULL,numeric,array-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "NULL", j = "numeric", value = "array"),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,NULL,NULL,array-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "NULL", j = "NULL", value = "array"),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,NULL,missing,array-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "NULL", j = "missing", value = "array"),
+  definition = .bracket_set_method_null
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,missing,NULL,array-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "missing", j = "NULL", value = "array"),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,missing,missing,array-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "missing", j = "missing", value = "array"),
+  definition = .bracket_set_method
 )

@@ -280,6 +280,73 @@ test_that("assigning through an empty index is deprecated and sets nothing", {
   expect_true(all(as.array(img) == 0))
 })
 
+# Every combination of missing, NULL, integer(0), vector and scalar
+# subscripts, one per dimension, read and assigned on a 2D and a 3D image,
+# against the same subscripts on as.array(). An empty subscript gives one
+# deprecation warning per empty dimension and selects no voxels.
+bracket_subscript_cases <- list(
+  missing = quote(expr = ),
+  null = NULL,
+  integer0 = integer(0),
+  vector = c(3, 1),
+  scalar = 2L
+)
+
+bracket_subscript_call <- function(obj, subs) {
+  as.call(c(as.name("["), obj, unname(subs)))
+}
+
+capture_bracket_warnings <- function(expr) {
+  warnings <- list()
+  value <- withCallingHandlers(expr, warning = function(w) {
+    warnings[[length(warnings) + 1L]] <<- w
+    invokeRestart("muffleWarning")
+  })
+  list(value = value, warnings = warnings)
+}
+
+for (dims in list(c(4, 5), c(3, 4, 5))) {
+  ndim <- length(dims)
+  combos <- expand.grid(
+    rep(list(names(bracket_subscript_cases)), ndim),
+    stringsAsFactors = FALSE
+  )
+  test_that(paste0("bracket read and assignment with every subscript type, ",
+                   ndim, "D"), {
+    a <- array(as.numeric(seq_len(prod(dims))), dims)
+    for (r in seq_len(nrow(combos))) {
+      kinds <- unlist(combos[r, ])
+      label <- paste(kinds, collapse = ", ")
+      subs <- bracket_subscript_cases[kinds]
+      n_empty <- sum(kinds %in% c("null", "integer0"))
+      expected <- eval(as.call(c(as.list(bracket_subscript_call(quote(a), subs)),
+                                 drop = FALSE)))
+
+      # read
+      img <- as.antsImage(a)
+      got <- capture_bracket_warnings(eval(bracket_subscript_call(quote(img), subs)))
+      expect_equal(got$value, expected, ignore_attr = "dimnames", info = label)
+      expect_length(got$warnings, n_empty)
+      for (w in got$warnings) {
+        expect_s3_class(w, "deprecatedWarning")
+      }
+
+      # assignment, of a number and of an array the shape of the selection
+      values <- list(7, array(100 + seq_along(expected), dim(expected)))
+      for (value in values) {
+        img <- as.antsImage(a)
+        b <- a
+        lhs_img <- bracket_subscript_call(quote(img), subs)
+        lhs_b <- bracket_subscript_call(quote(b), subs)
+        got <- capture_bracket_warnings(eval(call("<-", lhs_img, value)))
+        eval(call("<-", lhs_b, value))
+        expect_equal(as.array(img), b, info = paste(label, "<-", class(value)[1]))
+        expect_length(got$warnings, n_empty)
+      }
+    }
+  })
+}
+
 test_that("bracket assignment and antsSetPixels", {
   img <- makeImage(c(4, 5), 0)
   img[2, 3] <- 7
