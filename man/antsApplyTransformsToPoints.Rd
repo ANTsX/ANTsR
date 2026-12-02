@@ -25,7 +25,7 @@ antsRegistration where each transform is a filename.}
 \item{whichtoinvert}{vector of booleans, same length as transforms}
 }
 \value{
-same type as input. 1 -- Failure
+same type as input. An error is raised if the transformation fails.
 }
 \description{
 Apply a transform list to map a pointset from one domain to another. In
