@@ -52,14 +52,25 @@ test_that("timeserieswindow2matrix extracts event windows", {
 })
 
 test_that("hemodynamicRF builds normalized regressors", {
-  h <- hemodynamicRF(scans = 40, onsets = c(5, 20), durations = 4, rt = 2)
+  h <- hemodynamicRF(scans = 40, onsets = c(5, 20), durations = 4, rt = 2, mean = TRUE)
   expect_equal(dim(h), c(40, 1))
-  expect_equal(sum(h), 1, tolerance = 1e-8)
-  expect_true(min(h) >= 0)
+  # mean = TRUE centres the normalised response
+  expect_equal(sum(h), 0, tolerance = 1e-8)
+  h0 <- hemodynamicRF(scans = 40, onsets = c(5, 20), durations = 4, rt = 2, mean = FALSE)
+  expect_equal(sum(h0), 1, tolerance = 1e-8)
+  expect_true(min(h0) >= 0)
+  expect_equal(c(h), c(h0) - mean(h0))
+  # without `mean`: warns that the default will change, and keeps mean = FALSE
+  expect_warning(
+    hd <- hemodynamicRF(scans = 40, onsets = c(5, 20), durations = 4, rt = 2),
+    "will change to `mean = TRUE`"
+  )
+  expect_equal(hd, h0)
+  expect_silent(hemodynamicRF(scans = 40, onsets = c(5, 20), durations = 4, rt = 2, mean = FALSE))
   h2 <- hemodynamicRF(scans = 20, times = c(4, 20), durations = 2, rt = 2, mean = FALSE)
   expect_equal(nrow(h2), 20)
   expect_error(
-    hemodynamicRF(scans = 40, onsets = c(5, 20), durations = c(1, 2, 3)),
+    hemodynamicRF(scans = 40, onsets = c(5, 20), durations = c(1, 2, 3), mean = TRUE),
     "does not match"
   )
 })
@@ -84,6 +95,34 @@ test_that("compcor returns requested components for matrices and images", {
   cc3 <- compcor(mat, ncompcor = 2, highvarmatinds = inds)
   expect_equal(nrow(cc3), 20)
   expect_error(compcor(mat, ncompcor = 2, highvarmatinds = c(inds[1], NA)))
+})
+
+test_that("compcor returns 0 columns for rank-0 input or an empty selection", {
+  # constant voxels have rank 0 after centering
+  const <- matrix(1, 20, 2)
+  expect_warning(cc <- compcor(const, ncompcor = 3), "Only 0 CompCor")
+  expect_equal(dim(cc), c(20, 0))
+  expect_warning(v <- compcor(const, ncompcor = 3, returnv = TRUE), "Only 0")
+  expect_equal(dim(v), c(2, 0))
+  # an explicitly empty voxel selection is defined before svd() is called
+  set.seed(5)
+  mat <- matrix(rnorm(40), 20, 2)
+  expect_warning(
+    e <- compcor(mat, ncompcor = 2, highvarmatinds = integer(0)),
+    "No high-variance voxels"
+  )
+  expect_equal(dim(e), c(20, 0))
+  expect_warning(
+    ev <- compcor(mat, ncompcor = 2, highvarmatinds = integer(0), returnv = TRUE),
+    "No high-variance voxels"
+  )
+  expect_equal(dim(ev), c(0, 0))
+  # full-rank input: components agree with a separate SVD up to sign
+  set.seed(6)
+  m <- matrix(rnorm(20 * 6), 20, 6)
+  cc <- compcor(m, ncompcor = 2, highvarmatinds = 1:6)
+  ref <- svd(scale(m, scale = FALSE))$u[, 1:2]
+  expect_equal(abs(unname(cc)), abs(ref), tolerance = 1e-8)
 })
 
 test_that("makePointsImage and makePowersPointsImage label points", {

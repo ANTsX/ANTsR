@@ -48,6 +48,40 @@ test_that("aslPerfusion estimates positive perfusion with denoiser + robust", {
   expect_length(out$regweights, 40)
 })
 
+test_that("ASL callers handle zero CompCor components (constant data)", {
+  # constant 20 x 2 input: compcor() returns 0 columns, which
+  # .get_perfusion_predictors() must not try to name
+  set.seed(7)
+  mp <- data.frame(matrix(rnorm(20 * 14), 20, 14))
+  pred <- NULL
+  capture.output(expect_warning(
+    pred <- ANTsR:::.get_perfusion_predictors(matrix(1, 20, 2), mp, NULL, 1, 3),
+    "Only 0 CompCor"
+  ))
+  expect_equal(dim(pred$nuis), c(20, 0))
+  expect_equal(dim(pred$motion), c(20, 3))
+  # aslPerfusion() falls back to the motion regressors only; 12 x 12 x 8 so
+  # the m0 image survives N3 with a downsample factor of 4
+  a <- make_cov_asl(d = c(12, 12, 8), nt = 20, seed = 4)
+  arr <- array(10, c(dim(a$mask), 20))
+  for (t in 1:20) arr[, , , t][a$inside] <- 1000
+  asl <- as.antsImage(arr)
+  moco <- list(
+    moco_img = asl, moco_avg_img = getAverageOfTimeSeries(asl),
+    moco_params = mp
+  )
+  out <- NULL
+  capture.output(suppressWarnings(
+    out <- aslPerfusion(asl,
+      mask = a$mask, moco_results = moco, ncompcor = 3,
+      dorobust = 0, skip = 1
+    )
+  ))
+  expect_true(is.antsImage(out$perfusion))
+  expect_equal(ncol(out$nuisancevariables), 3)
+  expect_false(any(grepl("denoisingParams", colnames(out$nuisancevariables))))
+})
+
 test_that("aslPerfusion non-robust path, argument checks", {
   a <- make_cov_asl(d = c(12, 12, 8), nt = 20, seed = 2)
   capture.output(expect_null(aslPerfusion()))
@@ -198,23 +232,19 @@ test_that("quantifyCBF for pcasl and pasl, 3D and 4D", {
   expect_true(all(is.finite(as.array(q2$meancbf))))
   # 4D perfusion time series
   expect_true(all(is.na(q1$kmeancbf)))
-  # 4D perfusion: getAverageOfTimeSeries() is called on a plain array
-  # (package bug), so the time-series path errors
+  # 4D perfusion time series: the mean CBF image matches the 3D result
   perf4 <- a$img * 0 + 30
-  expect_error(
-    quantifyCBF(perf4, a$mask, list(sequence = "pcasl", m0 = m0)),
-    "not antsImage"
-  )
+  q3 <- quantifyCBF(perf4, a$mask, list(sequence = "pcasl", m0 = m0))
+  expect_equal(as.array(q3$meancbf), as.array(q1$meancbf), tolerance = 1e-4)
   capture.output(q4 <- quantifyCBF(perf3, a$mask, list(
     sequence = "pasl", m0 = m0,
     TI1 = 700, TI2 = 1700, lambda = 0.9, alpha = 0.95, T1blood = 1150,
     slicetime = 45, A = 1.06, T2wm = 40, T2b = 80, TE = 20, delaytime = 800
   )))
   expect_true(all(q4$meancbf[a$mask == 1] > 0))
-  capture.output(expect_error(
-    quantifyCBF(perf4, a$mask, list(sequence = "pasl", m0 = m0)),
-    "not antsImage"
-  ))
+  capture.output(q5 <- quantifyCBF(perf4, a$mask, list(sequence = "pasl", m0 = m0)))
+  expect_true(is.antsImage(q5$meancbf))
+  expect_true(all(is.finite(as.array(q5$meancbf))))
 })
 
 test_that("aslDenoiseR polynomial, compcor, loess variants", {

@@ -1,5 +1,11 @@
 # ANTsR 0.7.0
 
+* DEPRECATION: `hemodynamicRF()` now honours `mean`; the default
+  `mean = TRUE` was ignored, so the response was never centred. To keep
+  earlier results the default is now `mean = FALSE`, and calling it without
+  `mean` warns that the default will change to `TRUE` in a future version.
+  Set `mean` explicitly; `mean = TRUE` (a zero-mean regressor) is
+  recommended.
 * MAINT: requires ANTsRCore >= 0.8.6, where a failed ANTs routine is an R
   error instead of a silent return value of 1. `n3BiasFieldCorrection()`
   now errors when N3 fails (it no longer warns and returns the input
