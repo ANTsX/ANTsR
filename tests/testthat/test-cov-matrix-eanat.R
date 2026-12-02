@@ -66,10 +66,11 @@ test_that("sparseDecomboot bootstraps eigenanatomy", {
   b2 <- quiet(sparseDecomboot(mat, nvecs = 2, sparseness = 0.2, its = 2,
     cthresh = 0, nboot = 2, nsamp = 1, doseg = FALSE))
   expect_equal(dim(b2$cca1outAuto), c(2, 30))
-  # with a mask the function references an undefined variable (bug)
-  expect_error(quiet(sparseDecomboot(mat, inmask = makeImage(c(5, 6), 1),
-    nvecs = 2, sparseness = 0.2, its = 2, cthresh = 0, nboot = 2)),
-    "usefakemask")
+  # with a mask (it used to reference an undefined variable and error)
+  b3 <- quiet(sparseDecomboot(mat, inmask = makeImage(c(5, 6), 1),
+    nvecs = 2, sparseness = 0.2, its = 2, cthresh = 0, nboot = 2))
+  expect_equal(dim(b3$eigenanatomyimages), c(2, 30))
+  expect_length(b3$bootccalist1, 2)
 })
 
 test_that("sparseDecom2boot bootstraps sparse CCA", {

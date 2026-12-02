@@ -19,6 +19,22 @@
 #' \code{dim( numberOfPatches, patchSize )}.
 #' @param randomize boolean controlling whether we randomize indices when masking.
 #'
+#' @details
+#' When \code{maskImage} is given, candidate patches are those whose center
+#' voxel is masked and that lie entirely within the image.  These candidates
+#' are ordered with the last index varying fastest (as in ANTsPy's
+#' \code{np.where()}, unmasked \code{maxNumberOfPatches = "all"} extraction
+#' and \code{reconstructImageFromPatches()}).  Earlier versions ordered them
+#' with the first index fastest, so callers that stored masked patches
+#' (\code{randomize = FALSE}) alongside previously computed coordinates or
+#' patch indices must recompute them.  With \code{randomize = FALSE}, the
+#' first \code{maxNumberOfPatches} candidates in this order are returned;
+#' with \code{randomize = TRUE}, \code{maxNumberOfPatches} are sampled.
+#' \code{extractImagePatches()} and \code{extractImagePatchCoordinates()}
+#' called with the same arguments (and \code{randomSeed}) return the same
+#' number of patches in the same order, so the i-th coordinate is the corner
+#' (or center) of the i-th patch.
+#'
 #' @return a list (or array) of image patches.
 #' @author Tustison NJ
 #' @examples
@@ -71,7 +87,12 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
 
   patchList <- list()
   patchArray <- array( data = NA )
-  midPatchIndex <- round( patchSize / 2 )
+  # 1-based index of the patch center within a patch (as in
+  # reconstructImageFromPatches() and ANTsPy's 0-based
+  # round( 0.5 * patchSize ) - 1); offset from the patch corner is
+  # midPatchIndex - 1.
+  midPatchIndex <- pmax( round( patchSize / 2 ), 1 )
+  midPatchOffset <- midPatchIndex - 1
 
   numberOfExtractedPatches <- maxNumberOfPatches
 
@@ -195,21 +216,27 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
       # each patch must have a masked voxel at its midPatchIndex.
 
       maskIndices <- which( maskArray != 0, arr.ind = TRUE )
+      # which() lists the first index fastest; order the patches with the
+      # last index fastest instead, as ANTsPy's np.where() and as
+      # reconstructImageFromPatches() consumes them
+      maskIndices <- maskIndices[do.call( order,
+        unname( as.data.frame( maskIndices ) ) ), , drop = FALSE]
 
       shiftedMaskIndices <- maskIndices
       removeIndices <- c()
       for( d in seq_len( dimensionality ) )
         {
-        shiftedMaskIndices[, d] <- maskIndices[, d] - midPatchIndex[d]
+        # Patch corner; the patch must lie entirely within the image
+        shiftedMaskIndices[, d] <- maskIndices[, d] - midPatchOffset[d]
         removeIndices <- append( removeIndices, which( shiftedMaskIndices[, d] <= 0 ) )
-        shiftedMaskIndices[, d] <- maskIndices[, d] + midPatchIndex[d]
-        removeIndices <- append( removeIndices, which( shiftedMaskIndices[, d] > imageSize[d] ) )
+        removeIndices <- append( removeIndices,
+          which( shiftedMaskIndices[, d] + patchSize[d] - 1 > imageSize[d] ) )
         }
 
       removeIndices <- unique( removeIndices )
       if( length( removeIndices ) > 0 )
         {
-        maskIndices <- maskIndices[-removeIndices,]
+        maskIndices <- maskIndices[-removeIndices, , drop = FALSE]
         }
 
       # After pruning the mask indices, which were originally defined in terms of the
@@ -218,16 +245,19 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
 
       for( d in seq_len( dimensionality ) )
         {
-        maskIndices[, d] <- maskIndices[, d] - midPatchIndex[d]
+        maskIndices[, d] <- maskIndices[, d] - midPatchOffset[d]
         }
 
       numberOfExtractedPatches <- min( maxNumberOfPatches, nrow( maskIndices ) )
       if( randomize )
         {
         randomIndices <- maskIndices[
-          sample.int( nrow( maskIndices ), numberOfExtractedPatches ),]
+          sample.int( nrow( maskIndices ), numberOfExtractedPatches ), , drop = FALSE]
         } else {
-        randomIndices <- maskIndices
+        # first numberOfExtractedPatches in order, as in
+        # extractImagePatchCoordinates()
+        randomIndices <- maskIndices[
+          seq_len( numberOfExtractedPatches ), , drop = FALSE]
         }
       } else {
       for( d in seq_len( dimensionality ) )
@@ -330,6 +360,22 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
 #' across runs.
 #' @param randomize boolean controlling whether we randomize indices when masking.
 #'
+#' @details
+#' When \code{maskImage} is given, candidate patches are those whose center
+#' voxel is masked and that lie entirely within the image.  These candidates
+#' are ordered with the last index varying fastest (as in ANTsPy's
+#' \code{np.where()}, unmasked \code{maxNumberOfPatches = "all"} extraction
+#' and \code{reconstructImageFromPatches()}).  Earlier versions ordered them
+#' with the first index fastest, so callers that stored masked patches
+#' (\code{randomize = FALSE}) alongside previously computed coordinates or
+#' patch indices must recompute them.  With \code{randomize = FALSE}, the
+#' first \code{maxNumberOfPatches} candidates in this order are returned;
+#' with \code{randomize = TRUE}, \code{maxNumberOfPatches} are sampled.
+#' \code{extractImagePatches()} and \code{extractImagePatchCoordinates()}
+#' called with the same arguments (and \code{randomSeed}) return the same
+#' number of patches in the same order, so the i-th coordinate is the corner
+#' (or center) of the i-th patch.
+#'
 #' @return a matrix of image patch spatial or index coordinates.
 #' @author Tustison NJ, Avants B
 #' @examples
@@ -350,26 +396,19 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
 {
 
   indexList = list()
+  # Indices are 1-based (R array convention, consistent with
+  # extractImagePatches() and antsTransformIndexToPhysicalPoint()),
+  # so no offset is applied.
   toPhysical <- function( inds, physical ) {
-    offsetter = rep( 1, image@dimension )
     if ( is.list( inds ) ) {
-      ptmat = matrix( nrow = length( inds ), ncol = image@dimension )
-      for ( k in 1:length( inds ) ) {
-        ptmat[k,] = inds[[k]] + offsetter
-      }
-      if ( physical ) return( antsTransformIndexToPhysicalPoint( image, ptmat ) )
-      if ( !physical ) return( ptmat )
+      ptmat = matrix( unlist( inds ), ncol = image@dimension, byrow = TRUE )
+    } else if ( is.matrix( inds ) ) {
+      ptmat = inds[ !is.na( inds[,1] ), , drop = FALSE ]
+    } else {
+      stop( "Index class unknown" )
     }
-    if ( is.array( inds ) ) {
-      ptmat = matrix( nrow = length( inds ), ncol = image@dimension )
-      for ( k in 1:nrow( inds ) ) {
-        ptmat[k,] = inds[k,] + offsetter
-      }
-      ptmat=ptmat[ !is.na( ptmat[,1] ),]
-      if ( physical ) return( antsTransformIndexToPhysicalPoint( image, ptmat ) )
-      if ( !physical ) return( ptmat )
-    }
-    stop( "Index class unknown" )
+    if ( physical ) return( antsTransformIndexToPhysicalPoint( image, ptmat ) )
+    return( ptmat )
   }
 
   if ( ! missing( randomSeed ) )
@@ -396,7 +435,12 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
     }
 
   patchList <- list()
-  midPatchIndex <- round( patchSize / 2 )
+  # 1-based index of the patch center within a patch (as in
+  # reconstructImageFromPatches() and ANTsPy's 0-based
+  # round( 0.5 * patchSize ) - 1); offset from the patch corner is
+  # midPatchIndex - 1.
+  midPatchIndex <- pmax( round( patchSize / 2 ), 1 )
+  midPatchOffset <- midPatchIndex - 1
 
   numberOfExtractedPatches <- maxNumberOfPatches
 
@@ -434,7 +478,8 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
           endIndex <- startIndex + patchSize - 1
           indexList[[ count ]] = c( i, j )
           if ( ! cornerCoordinates )
-            indexList[[ count ]] = indexList[[ count ]] + midPatchIndex
+            indexList[[ count ]] = indexList[[ count ]] + midPatchOffset
+          count <- count + 1
           }
         }
       } else {
@@ -448,7 +493,7 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
             endIndex <- startIndex + patchSize - 1
             indexList[[ count ]] = c( i, j, k )
             if ( ! cornerCoordinates )
-              indexList[[ count ]] = indexList[[ count ]] + midPatchIndex
+              indexList[[ count ]] = indexList[[ count ]] + midPatchOffset
             count <- count + 1
             }
           }
@@ -469,21 +514,27 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
       # each patch must have a masked voxel at its midPatchIndex.
 
       maskIndices <- which( maskArray != 0, arr.ind = TRUE )
+      # which() lists the first index fastest; order the patches with the
+      # last index fastest instead, as ANTsPy's np.where() and as
+      # reconstructImageFromPatches() consumes them
+      maskIndices <- maskIndices[do.call( order,
+        unname( as.data.frame( maskIndices ) ) ), , drop = FALSE]
 
       shiftedMaskIndices <- maskIndices
       removeIndices <- c()
       for( d in seq_len( dimensionality ) )
         {
-        shiftedMaskIndices[, d] <- maskIndices[, d] - midPatchIndex[d]
+        # Patch corner; the patch must lie entirely within the image
+        shiftedMaskIndices[, d] <- maskIndices[, d] - midPatchOffset[d]
         removeIndices <- append( removeIndices, which( shiftedMaskIndices[, d] <= 0 ) )
-        shiftedMaskIndices[, d] <- maskIndices[, d] + midPatchIndex[d]
-        removeIndices <- append( removeIndices, which( shiftedMaskIndices[, d] > imageSize[d] ) )
+        removeIndices <- append( removeIndices,
+          which( shiftedMaskIndices[, d] + patchSize[d] - 1 > imageSize[d] ) )
         }
 
       removeIndices <- unique( removeIndices )
       if( length( removeIndices ) > 0 )
         {
-        maskIndices <- maskIndices[-removeIndices,]
+        maskIndices <- maskIndices[-removeIndices, , drop = FALSE]
         }
 
       # After pruning the mask indices, which were originally defined in terms of the
@@ -492,15 +543,19 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
 
       for( d in seq_len( dimensionality ) )
         {
-        maskIndices[, d] <- maskIndices[, d] - midPatchIndex[d]
+        maskIndices[, d] <- maskIndices[, d] - midPatchOffset[d]
         }
 
       numberOfExtractedPatches <- min( maxNumberOfPatches, nrow( maskIndices ) )
 
       if ( randomize ) {
         randomIndices <- maskIndices[
-          sample.int( nrow( maskIndices ), numberOfExtractedPatches ),]
-        } else randomIndices <- maskIndices
+          sample.int( nrow( maskIndices ), numberOfExtractedPatches ), , drop = FALSE]
+        } else {
+        # cap at maxNumberOfPatches, as extractImagePatches() does
+        randomIndices <- maskIndices[
+          seq_len( numberOfExtractedPatches ), , drop = FALSE]
+        }
       } else {
       for( d in seq_len( dimensionality ) )
         {
@@ -512,7 +567,7 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
       if ( ! cornerCoordinates ) {
         for( d in seq_len( dimensionality ) )
           {
-          randomIndices[, d] <- randomIndices[, d] + midPatchIndex[d]
+          randomIndices[, d] <- randomIndices[, d] + midPatchOffset[d]
           }
         }
       return( toPhysical( randomIndices, physicalCoordinates ) )

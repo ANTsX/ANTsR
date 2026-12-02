@@ -153,7 +153,8 @@ test_that("extractImagePatchCoordinates returns index and physical coordinates",
   img3 <- makeImage(c(6, 7, 5), 1, spacing = c(2, 2, 2), origin = c(10, 0, 0))
   co <- extractImagePatchCoordinates(img3, c(3, 3, 3), physicalCoordinates = FALSE)
   expect_equal(dim(co), c(60, 3))
-  expect_equal(co[1, ], c(2, 2, 2))
+  # 1-based corner index of the first patch
+  expect_equal(co[1, ], c(1, 1, 1))
   cp <- extractImagePatchCoordinates(img3, c(3, 3, 3))
   expect_equal(dim(cp), c(60, 3))
   # physical = origin + spacing * (index - 1)
@@ -161,7 +162,8 @@ test_that("extractImagePatchCoordinates returns index and physical coordinates",
   cc <- extractImagePatchCoordinates(img3, c(3, 3, 3),
     physicalCoordinates = FALSE, cornerCoordinates = FALSE
   )
-  expect_equal(cc[1, ], co[1, ] + round(c(3, 3, 3) / 2))
+  # 1-based centre: corner + pmax(round(patchSize / 2), 1) - 1
+  expect_equal(cc[1, ], co[1, ] + round(c(3, 3, 3) / 2) - 1)
 
   r1 <- extractImagePatchCoordinates(img3, c(3, 3, 3), maxNumberOfPatches = 4, randomSeed = 1)
   r2 <- extractImagePatchCoordinates(img3, c(3, 3, 3), maxNumberOfPatches = 4, randomSeed = 1)

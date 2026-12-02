@@ -1,5 +1,16 @@
 # ANTsR 0.7.0
 
+* FIX: `extractImagePatchCoordinates()` with a mask and `randomize = FALSE`
+  returned every candidate coordinate instead of at most
+  `maxNumberOfPatches`; it is now capped like `extractImagePatches()`, so the
+  two return the same number of patches/rows and correspond one to one.
+* API: masked patch extraction (`extractImagePatches()` and
+  `extractImagePatchCoordinates()`) now orders candidate patches with the
+  last index fastest, as ANTsPy, unmasked `"all"` extraction and
+  `reconstructImageFromPatches()` do (previously first index fastest). With
+  `randomize = FALSE` this changes which patches are returned and their
+  order; recompute any coordinates or patch indices stored alongside
+  previously extracted patches.
 * MAINT: requires ANTsRCore >= 0.8.6, where a failed ANTs routine is an R
   error instead of a silent return value of 1. `n3BiasFieldCorrection()`
   now errors when N3 fails (it no longer warns and returns the input
