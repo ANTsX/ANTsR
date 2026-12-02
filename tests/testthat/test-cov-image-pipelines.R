@@ -14,9 +14,11 @@ test_that("geoSeg refines an initial segmentation", {
   # jacobian computed from a TVMSQ registration
   invisible(capture.output(suppressMessages(gs2 <- geoSeg(img, bm, km$probabilityimages, km, atroposits = 2))))
   expect_s4_class(gs2$jacw, "antsImage")
-  # vessel handling and a 4th prior
+  # vessel handling and a 4th prior. With vesselk = 2 or 3 the "dark" mask
+  # holds only the brightest voxels, where prior class 1 is ~0, and Atropos
+  # fails (an R error since ANTsRCore 0.8.6; silent before).
   invisible(capture.output(gs3 <- geoSeg(img, bm, c(km$probabilityimages, km$probabilityimages[1]), km,
-    vesselopt = "dark", atroposits = 2, jacw = bm * 1
+    vesselopt = "dark", vesselk = 4, atroposits = 2, jacw = bm * 1
   )))
   expect_equal(dim(gs3$segobj$segmentation), c(24, 24))
 })
