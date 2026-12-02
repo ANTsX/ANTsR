@@ -39,7 +39,13 @@ aslPerfusion(
 
 \item{checkmeansignal}{throw out volumes with mean lower than this thresh}
 
-\item{moco_results}{passes prior motion results so moco does not get repeated}
+\item{moco_results}{passes prior motion results so moco does not get
+repeated: a list with \code{moco_img}, \code{moco_params} and
+\code{moco_avg_img}, as from motion correcting the raw \code{asl} series.
+The cache should hold the raw (not bias-corrected) motion-corrected
+series; with \code{N3 = TRUE}, N3 is applied to \code{moco_img} once
+here. The motion-corrected series is used for both the tag/control means
+(\code{m0}, \code{m1}) and the perfusion regression.}
 
 \item{regweights}{known temporal weights on regression solution, if any}
 
@@ -51,7 +57,10 @@ aslPerfusion(
 
 \item{ncompcor}{number of compcor parameters}
 
-\item{N3}{bool correct target image before motion corr}
+\item{N3}{bool, N3 bias correct each frame. Without \code{moco_results},
+the input series is corrected before motion correction; with
+\code{moco_results}, the cached motion-corrected series is corrected (so
+do not pass an already bias-corrected cache with \code{N3 = TRUE}).}
 }
 \value{
 output a list of relevant objects

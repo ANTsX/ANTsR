@@ -1,5 +1,13 @@
 # ANTsR 0.7.0
 
+* FIX: `aslPerfusion()` now uses the motion-corrected series for both the
+  tag/control means (`m0`, `m1`) and the perfusion regression; the means
+  were taken from the uncorrected input. With `N3 = TRUE` and cached
+  `moco_results`, the input was bias corrected but the cached series used
+  in the regression was not, so the two disagreed. A cached `moco_results`
+  should now hold the raw motion-corrected series: with `N3 = TRUE` it is
+  bias corrected once and that series is used throughout.
+
 * MAINT: requires ANTsRCore >= 0.8.6, where a failed ANTs routine is an R
   error instead of a silent return value of 1. `n3BiasFieldCorrection()`
   now errors when N3 fails (it no longer warns and returns the input
