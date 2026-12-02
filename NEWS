@@ -1,6 +1,15 @@
 # Release notes
 
-## Development version
+## 0.7.0
+
+* MAINT: requires ANTsRCore >= 0.8.6, where a failed ANTs routine is an R
+  error instead of a silent return value of 1. `n3BiasFieldCorrection()`
+  now errors when N3 fails (it no longer warns and returns the input
+  uncorrected).
+
+* FIX: `antsApplyTransformsToPoints()` called the image tool
+  `AntsApplyTransforms`, which always failed on a point set, so points came
+  back unchanged. It now calls `AntsApplyTransformsToPoints`.
 
 * FIX: `antsApplyTransforms()` and `resampleImageToTarget()` compute in
   double precision when the fixed (target) or moving image is double. A
