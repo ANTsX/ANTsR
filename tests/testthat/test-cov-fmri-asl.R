@@ -60,8 +60,9 @@ test_that("ASL callers handle zero CompCor components (constant data)", {
   ))
   expect_equal(dim(pred$nuis), c(20, 0))
   expect_equal(dim(pred$motion), c(20, 3))
-  # aslPerfusion() falls back to the motion regressors only
-  a <- make_cov_asl(nt = 20, seed = 4)
+  # aslPerfusion() falls back to the motion regressors only; 12 x 12 x 8 so
+  # the m0 image survives N3 with a downsample factor of 4
+  a <- make_cov_asl(d = c(12, 12, 8), nt = 20, seed = 4)
   arr <- array(10, c(dim(a$mask), 20))
   for (t in 1:20) arr[, , , t][a$inside] <- 1000
   asl <- as.antsImage(arr)
