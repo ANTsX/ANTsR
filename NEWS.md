@@ -1,5 +1,33 @@
 # ANTsR 0.7.0
 
+* DEPRECATED: an empty pixel index, as in `img[NULL, 1]`,
+  `getPixels(img, NULL, 1)` or `img[NULL, 1] <- v`, now gives a warning
+  (class `deprecatedWarning`). It still selects no voxels, so it returns a
+  zero-length result or sets nothing, as before; it will be an error in a
+  future version. To select a whole dimension, leave the index missing
+  (`img[, 1]`).
+* FIX: `img[i, ] <- number` and `img[, j] <- number` (and `img3[, j, ] <-
+  number` for 3D images) now work. Only an array value was accepted, so a
+  plain number failed with "object of type 'S4' is not subsettable".
+  More generally, numeric bracket subscripts are handled the same way in
+  every dimension, for reading and assignment, with a number or an array
+  value: a missing subscript selects the whole dimension (`img3[, , 2] <- 7`
+  failed), an empty one (`NULL`, `integer(0)`) selects no voxels with the
+  deprecation warning above (`img3[1, 1, NULL]` and `img[NULL, ]` failed or
+  returned the whole image), and a vector works in the third and fourth
+  dimensions (`img3[1, 1, 1:2]` failed). An empty read returns its
+  zero-length array in R without calling ANTsRCore. An `NA` subscript is
+  an error. `img[NULL]` and `img[NULL] <- v` are unchanged.
+* API: bracket assignment with numeric indices needs one subscript per image
+  dimension, as for an R array: `img3[, 2, ] <- 1`, not `img3[, 2] <- 1`.
+  The wrong number of subscripts is now an error ("incorrect number of
+  subscripts"); it used to warn and set nothing, or fail. Reading is
+  unchanged: `img3[, 2]` still returns every slice.
+* FIX: `antsSetPixels()` fills in a missing `k` / `l` with the whole
+  dimension, as `getPixels()` does, so `antsSetPixels(img3, 1, 1, value = 9)`
+  sets every slice instead of warning that the indices don't match the
+  image. Both now do this for an index left out (or `NA`, the default) in
+  any dimension, so `getPixels(img, 1)` returns the first row of a 2D image.
 * MAINT: requires ANTsRCore >= 0.8.6, where a failed ANTs routine is an R
   error instead of a silent return value of 1. `n3BiasFieldCorrection()`
   now errors when N3 fails (it no longer warns and returns the input

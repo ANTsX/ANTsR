@@ -48,9 +48,8 @@ test_that("resels in 2D and input validation", {
   expect_equal(r2[2:3], c(11, 30))
   expect_error(resels(as.array(m2)), "antsImage")
   expect_error(resels(m2 * 2), "binarized")
-  # package bug: 3D resels uses image[i, j, k] with vector k, which fails
-  # in the antsImage `[` method (`missing(k) || is.na(k)` on a vector)
-  expect_error(resels(makeImage(c(5, 5, 5), 1), c(1, 1, 1)), "length")
+  # 3D: a 5 x 5 x 5 cube has volume 4^3, surface terms 3 * 4^2, edges 3 * 4
+  expect_equal(resels(makeImage(c(5, 5, 5), 1), c(1, 1, 1)), c(1, 12, 48, 64))
 })
 
 test_that("estSmooth on 2D images and residual matrices", {
@@ -73,11 +72,11 @@ test_that("estSmooth on 2D images and residual matrices", {
   e4 <- estSmooth(mat, m2, rdf = 4, scaleResid = FALSE, sample = 4, verbose = FALSE)
   expect_length(e4$fwhm, 2)
   expect_error(estSmooth(noise), "mask")
-  # package bug: 3D estSmooth fails for the same antsImage `[` reason as resels
-  expect_error(
-    suppressWarnings(estSmooth(makeImage(c(5, 5, 5), rnorm(125)), makeImage(c(5, 5, 5), 1), verbose = FALSE)),
-    "length"
-  )
+  # 3D
+  e5 <- suppressWarnings(estSmooth(makeImage(c(5, 5, 5), rnorm(125)),
+    makeImage(c(5, 5, 5), 1), verbose = FALSE))
+  expect_length(e5$fwhm, 3)
+  expect_true(all(is.finite(e5$fwhm)))
 })
 
 test_that("statFieldThresh RFT thresholds", {

@@ -2,6 +2,39 @@
 # standardGeneric for "[<-" defined from package "base"
 # function (x, i, j, ..., value)
 
+# Bracket assignment with numeric indices must give one subscript per image
+# dimension, as for an R array: img3[, 2, ] <- v, not img3[, 2] <- v (which
+# would silently overwrite a whole plane). Reading (img3[, 2]) is unchanged.
+# nargs() in a `[<-` method counts x, value and every subscript, empty or not.
+.check_assign_subscripts <- function(x, nsubscripts) {
+  ndim <- length(dim(x))
+  if (nsubscripts != ndim) {
+    stop("incorrect number of subscripts: a ", ndim, "D image needs ", ndim,
+         " (e.g. img[", paste(rep("", ndim), collapse = ", "), "] <- value), got ",
+         nsubscripts, call. = FALSE)
+  }
+}
+
+# Numeric, NULL and missing subscripts in any dimension (img[1, ] <- v,
+# img3[, , 2] <- v, img[1:2, c(1, 3)] <- v) go through .set_pixels(), which
+# fills a missing subscript with the whole dimension and sets nothing for an
+# empty one. The subscripts can be empty in `...` too, as in img3[, , 2].
+.bracket_set_method <- function(x, i, j, ..., value) {
+  .check_assign_subscripts(x, nargs() - 2L)
+  s <- .collect_subscripts(i, j, ...)
+  .set_pixels(x, s$subs, s$miss, value)
+}
+
+# As .bracket_set_method, but img[NULL] <- value (one subscript) keeps the
+# `[<-,antsImage,NULL-method` behaviour.
+.bracket_set_method_null <- function(x, i, j, ..., value) {
+  if (!missing(i) && is.null(i) && nargs() == 3L) {
+    region <- new("antsRegion", index = integer(), size = integer())
+    return(ANTsRCore::antsImage_SetRegion(x, logical(0), region, value))
+  }
+  .bracket_set_method(x, i, j, ..., value = value)
+}
+
 #' @rdname brackets
 #' @aliases [<-,antsImage,NULL-method
 setMethod(
@@ -183,10 +216,7 @@ setMethod(
     j = "NULL",
     value = "numeric"
   ),
-  definition = function(x, i, j, ..., value) {
-    temp <- antsSetPixels(x, i, j, ..., value = value)
-    return(temp)
-  }
+  definition = .bracket_set_method
 )
 
 #' @rdname brackets
@@ -205,10 +235,7 @@ setMethod(
     j = "numeric",
     value = "numeric"
   ),
-  definition = function(x, i, j, ..., value) {
-    temp <- antsSetPixels(x, i, j, ..., value = value)
-    return(temp)
-  }
+  definition = .bracket_set_method
 )
 
 #' @rdname brackets
@@ -221,10 +248,7 @@ setMethod(
     j = "NULL",
     value = "numeric"
   ),
-  definition = function(x, i, j, ..., value) {
-    temp <- antsSetPixels(x, i, j, ..., value = value)
-    return(temp)
-  }
+  definition = .bracket_set_method
 )
 
 
@@ -238,10 +262,7 @@ setMethod(
     j = "numeric",
     value = "numeric"
   ),
-  definition = function(x, i, j, ..., value) {
-    temp <- antsSetPixels(x, i, j, ..., value = value)
-    return(temp)
-  }
+  definition = .bracket_set_method
 )
 
 
@@ -258,11 +279,7 @@ setMethod(
     j = "missing",
     value = "array"
   ),
-  definition = function(x, i, j, ..., value) {
-    j <- seq(dim(x)[2])
-    temp <- antsSetPixels(x, i, j, ..., value = value)
-    return(temp)
-  }
+  definition = .bracket_set_method
 )
 
 
@@ -279,9 +296,119 @@ setMethod(
     j = "numeric",
     value = "array"
   ),
-  definition = function(x, i, j, ..., value) {
-    i <- seq(dim(x)[1])
-    temp <- antsSetPixels(x, i, j, ..., value = value)
-    return(temp)
-  }
+  definition = .bracket_set_method
+)
+
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,numeric,missing,numeric-method
+#' @examples
+#' fi <- antsImageRead(getANTsRData("r16"))
+#' fi[1, ] <- 10
+setMethod(
+  f = "[<-",
+  signature(
+    x = "antsImage",
+    i = "numeric",
+    j = "missing",
+    value = "numeric"
+  ),
+  definition = .bracket_set_method
+)
+
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,missing,numeric,numeric-method
+#' @examples
+#' fi <- antsImageRead(getANTsRData("r16"))
+#' fi[, 1] <- 10
+setMethod(
+  f = "[<-",
+  signature(
+    x = "antsImage",
+    i = "missing",
+    j = "numeric",
+    value = "numeric"
+  ),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,NULL,missing,numeric-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "NULL", j = "missing", value = "numeric"),
+  definition = .bracket_set_method_null
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,missing,NULL,numeric-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "missing", j = "NULL", value = "numeric"),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,missing,missing,numeric-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "missing", j = "missing", value = "numeric"),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,numeric,numeric,array-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "numeric", j = "numeric", value = "array"),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,numeric,NULL,array-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "numeric", j = "NULL", value = "array"),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,NULL,numeric,array-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "NULL", j = "numeric", value = "array"),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,NULL,NULL,array-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "NULL", j = "NULL", value = "array"),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,NULL,missing,array-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "NULL", j = "missing", value = "array"),
+  definition = .bracket_set_method_null
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,missing,NULL,array-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "missing", j = "NULL", value = "array"),
+  definition = .bracket_set_method
+)
+
+#' @rdname brackets
+#' @aliases [<-,antsImage,missing,missing,array-method
+setMethod(
+  f = "[<-",
+  signature(x = "antsImage", i = "missing", j = "missing", value = "array"),
+  definition = .bracket_set_method
 )

@@ -129,20 +129,42 @@ setMethod(
 
 
 
+# Numeric, NULL and missing subscripts in any dimension (img[1, , 2:3],
+# img3[, , 2], img[1, 1, NULL]) go through .get_pixels(), which fills a
+# missing subscript with the whole dimension and returns an empty index's
+# zero-length result in R.
+.bracket_get_method <- function(x, i, j, k = NA, l = NA, ..., drop) {
+  subs <- list(
+    if (!missing(i)) i, if (!missing(j)) j,
+    if (!missing(k)) k, if (!missing(l)) l
+  )
+  miss <- c(missing(i), missing(j), missing(k), missing(l))
+  if (...length() > 0) {
+    dots <- .collect_subscripts(...)
+    subs <- c(subs, dots$subs)
+    miss <- c(miss, dots$miss)
+  }
+  .get_pixels(x, subs, miss)
+}
+
+# As .bracket_get_method, with the generic's formals so nargs() can tell
+# img[NULL] (the whole image, as before) from img[NULL, ] (an empty index).
+.bracket_get_method_null <- function(x, i, j, ..., drop) {
+  nsubscripts <- nargs() - 1L - (!missing(drop))
+  if (!missing(i) && is.null(i) && nsubscripts == 1L) {
+    region <- new("antsRegion", index = integer(), size = integer())
+    return(ANTsRCore::antsImage_asVector(x, logical(0), region))
+  }
+  s <- .collect_subscripts(i, j, ...)
+  .get_pixels(x, s$subs, s$miss)
+}
+
 #' @rdname brackets
 #' @aliases [,antsImage,NULL,NULL,ANY-method
 setMethod(
   f = "[",
   signature(x = "antsImage", i = "NULL", j = "NULL", "ANY"),
-  definition = function(x,
-                        i,
-                        j,
-                        k = NA,
-                        l = NA,
-                        ...,
-                        drop) {
-    return(getPixels(x, i, j, k, l))
-  }
+  definition = .bracket_get_method
 )
 
 #' @rdname brackets
@@ -150,15 +172,7 @@ setMethod(
 setMethod(
   f = "[",
   signature(x = "antsImage", i = "NULL", j = "NULL"),
-  definition = function(x,
-                        i,
-                        j,
-                        k = NA,
-                        l = NA,
-                        ...,
-                        drop) {
-    return(getPixels(x, i, j, k, l))
-  }
+  definition = .bracket_get_method
 )
 
 #' @rdname brackets
@@ -166,27 +180,7 @@ setMethod(
 setMethod(
   "[",
   signature(x = "antsImage", i = "numeric", j = "numeric", "ANY"),
-  definition = function(x,
-                        i,
-                        j,
-                        k = NA,
-                        l = NA,
-                        ...,
-                        drop) {
-    dx <- dim(x)
-    ndim <- length(dx)
-    if (ndim > 2) {
-      if (missing(k) || is.na(k)) {
-        k <- seq(dx[3])
-      }
-    }
-    if (ndim > 3) {
-      if (missing(l) || is.na(l)) {
-        l <- seq(dx[4])
-      }
-    }
-    return(getPixels(x, i, j, k, l))
-  }
+  definition = .bracket_get_method
 )
 
 #' @rdname brackets
@@ -194,27 +188,7 @@ setMethod(
 setMethod(
   "[",
   signature(x = "antsImage", i = "numeric", j = "numeric"),
-  definition = function(x,
-                        i,
-                        j,
-                        k = NA,
-                        l = NA,
-                        ...,
-                        drop) {
-    dx <- dim(x)
-    ndim <- length(dx)
-    if (ndim > 2) {
-      if (missing(k) || is.na(k)) {
-        k <- seq(dx[3])
-      }
-    }
-    if (ndim > 3) {
-      if (missing(l) || is.na(l)) {
-        l <- seq(dx[4])
-      }
-    }
-    return(getPixels(x, i, j, k, l))
-  }
+  definition = .bracket_get_method
 )
 
 #' @rdname brackets
@@ -222,27 +196,7 @@ setMethod(
 setMethod(
   f = "[",
   signature(x = "antsImage", i = "numeric", j = "NULL", "ANY"),
-  definition = function(x,
-                        i,
-                        j,
-                        k = NA,
-                        l = NA,
-                        ...,
-                        drop) {
-    dx <- dim(x)
-    ndim <- length(dx)
-    if (ndim > 2) {
-      if (missing(k) || is.na(k)) {
-        k <- seq(dx[3])
-      }
-    }
-    if (ndim > 3) {
-      if (missing(l) || is.na(l)) {
-        l <- seq(dx[4])
-      }
-    }
-    return(getPixels(x, i, j, k, l))
-  }
+  definition = .bracket_get_method
 )
 
 #' @rdname brackets
@@ -250,27 +204,7 @@ setMethod(
 setMethod(
   f = "[",
   signature(x = "antsImage", i = "numeric", j = "NULL"),
-  definition = function(x,
-                        i,
-                        j,
-                        k = NA,
-                        l = NA,
-                        ...,
-                        drop) {
-    dx <- dim(x)
-    ndim <- length(dx)
-    if (ndim > 2) {
-      if (missing(k) || is.na(k)) {
-        k <- seq(dx[3])
-      }
-    }
-    if (ndim > 3) {
-      if (missing(l) || is.na(l)) {
-        l <- seq(dx[4])
-      }
-    }
-    return(getPixels(x, i, j, k, l))
-  }
+  definition = .bracket_get_method
 )
 
 #' @rdname brackets
@@ -278,27 +212,7 @@ setMethod(
 setMethod(
   f = "[",
   signature(x = "antsImage", i = "NULL", j = "numeric", "ANY"),
-  definition = function(x,
-                        i,
-                        j,
-                        k = NA,
-                        l = NA,
-                        ...,
-                        drop) {
-    dx <- dim(x)
-    ndim <- length(dx)
-    if (ndim > 2) {
-      if (missing(k) || is.na(k)) {
-        k <- seq(dx[3])
-      }
-    }
-    if (ndim > 3) {
-      if (missing(l) || is.na(l)) {
-        l <- seq(dx[4])
-      }
-    }
-    return(getPixels(x, i, j, k, l))
-  }
+  definition = .bracket_get_method
 )
 
 #' @rdname brackets
@@ -306,27 +220,7 @@ setMethod(
 setMethod(
   f = "[",
   signature(x = "antsImage", i = "NULL", j = "numeric"),
-  definition = function(x,
-                        i,
-                        j,
-                        k = NA,
-                        l = NA,
-                        ...,
-                        drop) {
-    dx <- dim(x)
-    ndim <- length(dx)
-    if (ndim > 2) {
-      if (missing(k) || is.na(k)) {
-        k <- seq(dx[3])
-      }
-    }
-    if (ndim > 3) {
-      if (missing(l) || is.na(l)) {
-        l <- seq(dx[4])
-      }
-    }
-    return(getPixels(x, i, j, k, l))
-  }
+  definition = .bracket_get_method
 )
 
 #' @rdname brackets
@@ -334,28 +228,7 @@ setMethod(
 setMethod(
   f = "[",
   signature(x = "antsImage", i = "missing", j = "numeric"),
-  definition = function(x,
-                        i,
-                        j,
-                        k = NA,
-                        l = NA,
-                        ...,
-                        drop) {
-    i <- seq(dim(x)[1])
-    dx <- dim(x)
-    ndim <- length(dx)
-    if (ndim > 2) {
-      if (missing(k) || is.na(k)) {
-        k <- seq(dx[3])
-      }
-    }
-    if (ndim > 3) {
-      if (missing(l) || is.na(l)) {
-        l <- seq(dx[4])
-      }
-    }
-    return(getPixels(x, i, j, k, l))
-  }
+  definition = .bracket_get_method
 )
 
 #' @rdname brackets
@@ -363,28 +236,7 @@ setMethod(
 setMethod(
   f = "[",
   signature(x = "antsImage", i = "numeric", j = "missing"),
-  definition = function(x,
-                        i,
-                        j,
-                        k = NA,
-                        l = NA,
-                        ...,
-                        drop) {
-    j <- seq(dim(x)[2])
-    dx <- dim(x)
-    ndim <- length(dx)
-    if (ndim > 2) {
-      if (missing(k) || is.na(k)) {
-        k <- seq(dx[3])
-      }
-    }
-    if (ndim > 3) {
-      if (missing(l) || is.na(l)) {
-        l <- seq(dx[4])
-      }
-    }
-    return(getPixels(x, i, j, k, l))
-  }
+  definition = .bracket_get_method
 )
 
 #' @rdname brackets
@@ -395,33 +247,25 @@ setMethod(
 setMethod(
   f = "[",
   signature(x = "antsImage", i = "missing", j = "missing"),
-  definition = function(x,
-                        i,
-                        j,
-                        k = NA,
-                        l = NA,
-                        ...,
-                        drop) {
-    i <- seq(dim(x)[1])
-    j <- seq(dim(x)[2])
-    
-    # should fix the subsetting
-    dx <- dim(x)
-    ndim <- length(dx)
-    if (ndim > 2) {
-      if (missing(k) || is.na(k)) {
-        k <- seq(dx[3])
-      }
-    }
-    if (ndim > 3) {
-      if (missing(l) || is.na(l)) {
-        l <- seq(dx[4])
-      }
-    }
-    return(getPixels(x, i, j, k, l))
-  }
+  definition = .bracket_get_method
 )
 
+
+#' @rdname brackets
+#' @aliases [,antsImage,NULL,missing-method
+setMethod(
+  f = "[",
+  signature(x = "antsImage", i = "NULL", j = "missing"),
+  definition = .bracket_get_method_null
+)
+
+#' @rdname brackets
+#' @aliases [,antsImage,missing,NULL-method
+setMethod(
+  f = "[",
+  signature(x = "antsImage", i = "missing", j = "NULL"),
+  definition = .bracket_get_method_null
+)
 
 #' @rdname subset
 #' @title Subsetting antsImage Objects

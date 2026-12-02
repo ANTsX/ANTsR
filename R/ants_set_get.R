@@ -1,3 +1,18 @@
+# An empty index (img[NULL, 1], getPixels(img, NULL, 1)) selects no voxels.
+# It is deprecated: it gave a zero-length result (or set nothing) silently,
+# which is almost always a mistake for img[, 1].
+.warn_empty_index <- function(dimension) {
+  warning(warningCondition(
+    paste0(
+      "an empty index for dimension ", dimension, " (e.g. img[NULL, 1]) ",
+      "selects no voxels; this is deprecated and will be an error in a ",
+      "future version of ANTsR. Leave the index missing (img[, 1]) to ",
+      "select the whole dimension."
+    ),
+    class = "deprecatedWarning"
+  ))
+}
+
 #' Get Pixels
 #'
 #' Get pixel values from an 'antsImage'.
@@ -14,61 +29,96 @@
 #' pixel <- getPixels(img, i = c(1, 2), j = 1)
 #' @export
 getPixels <- function(x, i = NA, j = NA, k = NA, l = NA) {
-  lst <- NULL
-  if (length(i) != 1 || !is.na(i)) {
-    if (is.null(i)) {
-      lst <- c(lst, list(integer(0)))
-    } else if (inherits(i, "integer") || inherits(i, "numeric")) {
-      lst <- c(lst, list(i))
-    } else {
-      stop("indices must be of class 'integer' or 'numeric'")
+  subs <- list(i, j, k, l)
+  # a scalar NA (the default) means the index was not given
+  miss <- c(missing(i), missing(j), missing(k), missing(l)) |
+    vapply(subs, .is_na_scalar, logical(1))
+  .get_pixels(x, subs, miss)
+}
+
+.is_na_scalar <- function(s) {
+  is.atomic(s) && length(s) == 1L && is.na(s)
+}
+
+# Subscripts passed through `...`, with a flag for each one left empty, as in
+# img[, , 2]. Passing `...` on keeps the empty ones missing.
+.collect_subscripts <- function(...) {
+  n <- ...length()
+  miss <- logical(n)
+  subs <- vector("list", n)
+  for (d in seq_len(n)) {
+    miss[d] <- eval(call("missing", as.name(paste0("..", d))))
+    if (!miss[d]) {
+      v <- ...elt(d)
+      if (!is.null(v)) {
+        subs[[d]] <- v
+      }
     }
   }
+  list(subs = subs, miss = miss)
+}
 
-  if (length(j) != 1 || !is.na(j)) {
-    if (is.null(j)) {
-      lst <- c(lst, list(integer(0)))
-    } else if (inherits(j, "integer") || inherits(j, "numeric")) {
-      lst <- c(lst, list(j))
-    } else {
-      stop("indices must be of class 'integer' or 'numeric'")
-    }
-  }
-
-  # should fix the subsetting
+# Turn bracket / getPixels() subscripts into one index vector per image
+# dimension. `subs` is a list of subscripts (NULL allowed) and `miss` flags
+# the ones not given. A missing subscript, or a dimension past the last
+# subscript, selects the whole dimension; an empty one (NULL, integer(0))
+# selects no voxels (deprecated). Vectors are allowed in every dimension.
+.normalize_subscripts <- function(x, subs, miss) {
   dx <- dim(x)
   ndim <- length(dx)
-  if (ndim > 2) {
-    if (missing(k)) {
-      k <- seq(dx[3])
+  n <- length(subs)
+  if (n > ndim) {
+    extra <- seq(ndim + 1L, n)
+    if (!all(miss[extra])) {
+      stop("incorrect number of subscripts: a ", ndim, "D image has ", ndim,
+           " dimensions, got ", max(which(!miss)), call. = FALSE)
     }
   }
-  if (ndim > 3) {
-    if (missing(l)) {
-      l <- seq(dx[4])
+  idx <- vector("list", ndim)
+  empty <- FALSE
+  for (d in seq_len(ndim)) {
+    if (d > n || miss[d]) {
+      idx[[d]] <- seq_len(dx[d])
+      next
     }
-  }
-
-  if (length(k) != 1 || !is.na(k)) {
-    if (is.null(k)) {
-      lst <- c(lst, list(integer(0)))
-    } else if (inherits(k, "integer") || inherits(k, "numeric")) {
-      lst <- c(lst, list(k))
-    } else {
+    s <- subs[[d]]
+    if (length(s) == 0) {
+      .warn_empty_index(d)
+      empty <- TRUE
+      idx[[d]] <- integer(0)
+      next
+    }
+    if (!is.numeric(s)) {
       stop("indices must be of class 'integer' or 'numeric'")
     }
-  }
-
-  if (length(l) != 1 || !is.na(l)) {
-    if (is.null(l)) {
-      lst <- c(lst, list(integer(0)))
-    } else if (inherits(l, "integer") || inherits(l, "numeric")) {
-      lst <- c(lst, list(l))
-    } else {
-      stop("indices must be of class 'integer' or 'numeric'")
+    if (anyNA(s)) {
+      stop("indices must not be NA")
     }
+    idx[[d]] <- s
   }
-  return(ANTsRCore::antsImage_GetPixels(x, lst))
+  list(idx = idx, empty = empty)
+}
+
+.get_pixels <- function(x, subs, miss) {
+  norm <- .normalize_subscripts(x, subs, miss)
+  if (norm$empty) {
+    # the zero-length array ANTsRCore gives, without asking it for no voxels
+    return(array(numeric(0), dim = lengths(norm$idx)))
+  }
+  ANTsRCore::antsImage_GetPixels(x, norm$idx)
+}
+
+.set_pixels <- function(x, subs, miss, value) {
+  norm <- .normalize_subscripts(x, subs, miss)
+  if (norm$empty) {
+    # an empty index selects no voxels: nothing to set
+    return(x)
+  }
+  returnList <- ANTsRCore::antsImage_SetPixels(x, norm$idx, value)
+  if (returnList$flag > 0) {
+    warning(returnList$error)
+  }
+  returnList$image
 }
 
 #' @title antsImageGetSet
@@ -221,50 +271,10 @@ antsSetDirection <- function(x, direction) {
 #'
 #' @export
 antsSetPixels <- function(x, i = NA, j = NA, k = NA, l = NA, value) {
-  lst <- NULL
-  if (length(i) != 1 || !is.na(i)) {
-    if (is.null(i)) {
-      lst <- c(lst, list(integer(0)))
-    } else if (inherits(i, "integer") || inherits(i, "numeric")) {
-      lst <- c(lst, list(i))
-    } else {
-      stop("indices must be of class 'integer' or 'numeric'")
-    }
-  }
-
-  if (length(j) != 1 || !is.na(j)) {
-    if (is.null(j)) {
-      lst <- c(lst, list(integer(0)))
-    } else if (inherits(j, "integer") || inherits(j, "numeric")) {
-      lst <- c(lst, list(j))
-    } else {
-      stop("indices must be of class 'integer' or 'numeric'")
-    }
-  }
-
-  if (length(k) != 1 || !is.na(k)) {
-    if (is.null(k)) {
-      lst <- c(lst, list(integer(0)))
-    } else if (inherits(k, "integer") || inherits(k, "numeric")) {
-      lst <- c(lst, list(k))
-    } else {
-      stop("indices must be of class 'integer' or 'numeric'")
-    }
-  }
-
-  if (length(l) != 1 || !is.na(l)) {
-    if (is.null(l)) {
-      lst <- c(lst, list(integer(0)))
-    } else if (inherits(l, "integer") || inherits(l, "numeric")) {
-      lst <- c(lst, list(l))
-    } else {
-      stop("indices must be of class 'integer' or 'numeric'")
-    }
-  }
-  returnList <- (ANTsRCore::antsImage_SetPixels(x, lst, value))
-
-  if (returnList$flag > 0) {
-    warning(returnList$error)
-  }
-  return(returnList$image)
+  subs <- list(i, j, k, l)
+  # as in getPixels(): a missing (or scalar NA) index selects the whole
+  # dimension
+  miss <- c(missing(i), missing(j), missing(k), missing(l)) |
+    vapply(subs, .is_na_scalar, logical(1))
+  .set_pixels(x, subs, miss, value)
 }
