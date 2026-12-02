@@ -141,7 +141,8 @@ test_that("native failures raise an error instead of returning the input", {
   writeLines("not a transform", bad)
   expect_error(
     suppressWarnings(capture.output(antsApplyTransforms(fixed, moving, bad))),
-    "antsApplyTransforms failed"
+    # ANTsRCore >= 0.8.6 raises "AntsApplyTransforms failed" itself
+    "antsApplyTransforms failed", ignore.case = TRUE
   )
 })
 
