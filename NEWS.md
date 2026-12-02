@@ -1,12 +1,10 @@
-# Release notes
-
-## Development version
+# ANTsR 0.7.0
 
 This release (0.7.0) fixes many functions that silently returned wrong
 values, so results change for existing code; the `BREAKING` entries below
 are the ones most likely to change your results.
 
-### Registration and transforms
+## Registration and transforms
 
 * BREAKING: `antsApplyTransformsToPoints()` now transforms points; it called
   the image routine and returned its input unchanged. The first `.mat` in a
@@ -58,7 +56,7 @@ are the ones most likely to change your results.
   Double images are resampled correctly (their buffer was read as float,
   giving garbage values, e.g. in `cropImageFromCenterPoint()`).
 
-### Image operations
+## Image operations
 
 * BREAKING: arithmetic between an antsImage and an R array, unary minus and
   Math functions without their own method (e.g. `log1p`) no longer truncate
@@ -89,7 +87,7 @@ are the ones most likely to change your results.
   an error (for NIfTI files it corrupted memory and could crash R later).
   `iMath()` errors clearly for listed but unimplemented operations.
 
-### Patches and cropping
+## Patches and cropping
 
 * BREAKING: `extractImagePatches()` list output keeps length-one patch axes
   (a 4 x 1 patch is a 4 x 1 matrix, not a vector).
@@ -124,7 +122,7 @@ are the ones most likely to change your results.
   near or outside the image is honoured, not clamped to the edge: the part of
   the patch outside the image is zero.
 
-### Segmentation and other
+## Segmentation and other
 
 * BREAKING: `partialVolumeCorrection()` uses `proportion` (0.4 was always
   used), which must be a single finite non-negative number; voxels where
@@ -146,18 +144,26 @@ are the ones most likely to change your results.
   reconstruction correlation, which is returned as
   `meanReconstructionCorrelation`.
 
-### Earlier development changes
+## Earlier development changes
+
+* MAINT: requires ANTsRCore >= 0.8.6, where a failed ANTs routine is an R
+  error instead of a silent return value of 1. `n3BiasFieldCorrection()`
+  now errors when N3 fails (it no longer warns and returns the input
+  uncorrected). Its header reader errors instead of crashing R on files ITK
+  cannot identify, so `antsImageHeaderInfo()` no longer reads the whole image
+  first to protect against that (it was slow and rejected a MetaImage header
+  whose data file is missing).
+
+* FIX: `antsApplyTransformsToPoints()` called the image tool
+  `AntsApplyTransforms`, which always failed on a point set, so points came
+  back unchanged. It now calls `AntsApplyTransformsToPoints`.
+
 * FIX: `antsApplyTransforms()` and `resampleImageToTarget()` compute in
   double precision when the fixed (target) or moving image is double. A
   double image was read as float by the native code, giving garbage values
   (e.g. `cropImageFromCenterPoint()` of a double image), and results were
   rounded to single precision even with a double target. Other images are
   still computed in single precision.
-
-* MAINT: requires ANTsRCore >= 0.8.6, whose header reader errors instead of
-  crashing R on files ITK cannot identify. `antsImageHeaderInfo()` no longer
-  reads the whole image first to protect against that (it was slow and
-  rejected a MetaImage header whose data file is missing).
 
 * MAINT: requires ANTsRCore >= 0.8.5, where the raw Rcpp bindings
   `fastMarchingExtension`, `robustMatrixTransform` and `antsImageMutualInformation`
@@ -204,7 +210,19 @@ are the ones most likely to change your results.
 * DEP: `entropy` and `spls` dropped from Suggests; unused `torch` R
   dependency removed; README installs ANTsRCore and ITKR from r-universe.
 
-## 0.6.7
+* FIX: the SiMLR optimizer generic `step()` has been renamed to
+  `optimizer_step()` (methods are now `optimizer_step.adam()`,
+  `optimizer_step.nadam()`, ...). The exported `step()` generic masked
+  `stats::step()`, so `step(lm(...))` failed with "no applicable method"
+  once ANTsR was attached. ANTsR no longer exports `step()`; code that called
+  `step(optimizer, ...)` (or `ANTsR::step()`) directly should call
+  `optimizer_step()` instead.
+
+* FIX: `sd()` on non-`antsImage` input ignored `na.rm`, so
+  `sd(c(1, 2, NA, 4), na.rm = TRUE)` returned `NA` once ANTsR was attached.
+  It now matches `stats::sd()`.
+
+# ANTsR 0.6.7
 
 * ENH: `nsa_flow()` family for non-negative, (semi-)orthogonal matrix factorization: `nsa_flow_retract()`, `nsa_flow_retract_auto()`, `nsa_flow_pca()`, `nsa_flow_pca_fa()`, `nsa_flow_pca_fa_2()`, `posthoc_fa_summary()`, `compute_communalities()`, `compute_variance_explained_per_factor()`, plus diagram helpers `nsa_flow_fa_diagram()` and `nsa_flow_flowchart()`.
 * ENH: torch-backed variants `nsa_flow_torch()`, `nsa_flow_torch_ag()` and `nsa_flow_autograd()` (via `reticulate`), with automatic learning-rate estimation (`estimate_learning_rate_nsa()`).
@@ -216,13 +234,13 @@ are the ones most likely to change your results.
 * FIX: `apply_simlr_matrices()` name collision and handling of old parameters; more robust rank estimation, low-rank visualization and correlation (NaN) handling.
 * DEP: `reticulate`, `reshape2` and `GPArotation` added to Imports; `forcats`, `numDeriv` and `rlang` dropped from Imports; `torch` and several analysis packages (e.g. `RGCCA`, `PMA`, `sparsepca`, `elasticnet`, `psych`, `DiagrammeR`) added to Suggests.
 
-## 0.6.6
+# ANTsR 0.6.6
 
 * API: `antspymm_simlr()` and `antspymm_simlr_update_residuals()` renamed to `NNHEmbed()` and `NNHEmbed_update_residuals()`.
 * ENH: `nsa_flow()` for non-negative Stiefel-manifold optimization, with helpers `frob()`, `symm()`, `inv_sqrt_sym()`, `orth_residual()` and `neg_violation()`.
 * ENH: multi-view CCA baselines `antsr_mcca_features()`, `antsr_rgcca_baseline()` and `antsr_rgcca_sparse()`.
 
-## 0.6.4
+# ANTsR 0.6.4
 
 * ENH: `write_simlr()` and `read_simlr()` to save and restore SiMLR results.
 * ENH: additional SiMLR optimizers (`lookahead`, `bidirectional_lookahead`, `armijo_gradient`, `bidirectional_armijo_gradient`, `lbfgs`, `amsgrad`, `adadelta`, among others); `simlr()` default `optimizationStyle` is now `"bidirectional_lookahead"` and default `constraint` is `"orthox0x1"`.
@@ -230,7 +248,7 @@ are the ones most likely to change your results.
 * ENH: domain-knowledge priors supported in the ANTsPyMM SiMLR wrapper.
 * FIX: portability of SiMLR read/write; PCA features keep row names; `constraint_weight` must be >= 0; canonical correlation computation.
 
-## 0.6.3
+# ANTsR 0.6.3
 
 * API: `simlr()` interface reworked: `voxmats` renamed to `data_matrices`, `orthogonalize` replaced by `orthogonalizeU`, new `domainMatrices`/`domainLambdas` for domain-knowledge priors, many new `energyType` options, and new defaults (`iterations = 500`, `optimizationStyle = "adam"`, `sparsenessAlg = "soft"`, `randomSeed = 0`).
 * ENH: optimizer framework for SiMLR: `create_optimizer()`, `list_simlr_optimizers()` and `step()` methods (`sgd_momentum`, `adam`, `nadam`, `adagrad`, `rmsprop`, line-search variants, `hybrid_adam`).
@@ -239,7 +257,7 @@ are the ones most likely to change your results.
 * ENH: non-negative orthonormal projections `project_to_orthonormal_nonnegative()` and `project_to_partially_orthonormal_nonnegative()`; `simlr_sparseness()`, `ensembled_sparsity()`, soft Dice helpers.
 * DEP: `forcats`, `ggplot2`, `numDeriv`, `purrr`, `rlang` and `tibble` added to Imports.
 
-## 0.6.2
+# ANTsR 0.6.2
 
 * ENH: functionality migrated from ANTsRNet: `dataAugmentation()`, `randomlyTransformImageData()`, `extractImagePatches()`, `extractImagePatchCoordinates()`, `reconstructImageFromPatches()`, `histogramWarpImageIntensities()`, `regressionMatchImage()`, `simulateBiasField()`, `cropImageCenter()`, `padImageByFactor()` and `padOrCropImageToSize()` (#426); `dataAugmentation()` can apply the same bias field across modalities (#438).
 * ENH: `labelImageRegistration()` for registering label images, supporting explicit identity and deformable-only transforms; `typeOfLinearTransform` subsumed into `initialTransforms`.
@@ -252,7 +270,7 @@ are the ones most likely to change your results.
 * ENH: SiMLR additions: `simlr.search()`, `simlr.parameters()`, `simlr.perm()`, `multiview_pca()`, `rvcoef()`, `adjusted_rvcoef()`, orthogonality-defect measures, `ba_svd()`, `antsr_pca_features()`, `antsr_random_features()`, interpretation and visualization helpers, and ANTsPyMM helpers (`antspymm_simlr()`, `antspymm_predictors()`, etc.).
 * DEP: `dplyr`, `stringr` and `rsvd` added to Imports; plotting packages (`GGally`, `ggpubr`, `patchwork`, `tsne`, etc.) and `salad` added to Suggests.
 
-## 0.6.1
+# ANTsR 0.6.1
 
 * ENH: `histogramEqualizeImage()` (rescaled to the original intensity range).
 * ENH: `histogramMatchImage2()`: Nyul/B-spline histogram matching with masking.
@@ -263,12 +281,12 @@ are the ones most likely to change your results.
 * API: removed rarely used functions `regressionNetworkViz()`, `renderImageLabels()`, `renderSurfaceFunction()` and `invariantImageSimilarity()`.
 * DEP: ANTsRCore moved from Depends to Imports and now requires ANTsRCore >= 0.8.1; dropped dependencies including `wmtsa`, `ifultools`, `DMwR`, `misc3d`, `networkD3`, `R.matlab`, `visreg` and `glmnet`.
 
-## 0.6.0
+# ANTsR 0.6.0
 
 * ENH: ANTsR is now an R-only package: all compiled code moved to ANTsRCore, and the R-level image class, I/O, registration and transform functions previously in ANTsRCore are now provided by ANTsR.
 * DEP: no longer links to ITKR/ANTsRCore and no longer needs compilation (`cmake`, `git`, `clang` system requirements removed).
 
-## 0.5.6.1 - 0.5.7.5
+# ANTsR 0.5.6.1 - 0.5.7.5
 
 * ENH: New `addNoiseToImage()` (additive Gaussian, salt-and-pepper, shot and
   speckle noise, implemented in C++).
@@ -289,7 +307,7 @@ are the ones most likely to change your results.
 * DEP: Suggests `ifultools`, which comes from the CRAN archive through Remotes
   along with `wmtsa`.
 
-## 0.5.4 - 0.5.6.0
+# ANTsR 0.5.4 - 0.5.6.0
 
 * API: The `symilr` family was renamed, first to `symlr*` and then to
   `simlr*`. The current names are `simlr()`, `simlrU()`, `initializeSimlr()`,
@@ -322,7 +340,7 @@ are the ones most likely to change your results.
   `RcppHNSW` (Suggests). The briefly added `nabor`, `RANN` and `RSpectra` were
   dropped again.
 
-## 0.4.7 - 0.5.1
+# ANTsR 0.4.7 - 0.5.1
 
 * ENH: `abpBrainExtraction()` gains `pad` (zero-padding through `iMath`) and
   verbose options.
@@ -339,7 +357,7 @@ are the ones most likely to change your results.
 * DEP: Dropped the `rflann` dependency, and `mFilter` now comes from CRAN.
   Requires `ANTsRCore (>= 0.5.8)` (0.4.9) and later `>= 0.7.0` (0.5.0).
 
-## 0.4.3 - 0.4.6
+# ANTsR 0.4.3 - 0.4.6
 
 * API: `jointLabelFusion()` moved to ANTsRCore. ANTsR adds `jlfProp()` for
   label propagation.
@@ -360,7 +378,7 @@ are the ones most likely to change your results.
 * DEP: Uses `hdf5r` instead of the deprecated `h5`. `makeGraph()` no longer
   needs `psych`.
 
-## 0.4.1 - 0.4.2.9000
+# ANTsR 0.4.1 - 0.4.2.9000
 
 * API: The core image class, operators, I/O, registration, resampling,
   `iMath`, cropping, smoothing, N3/N4 bias correction, transforms and related
@@ -392,32 +410,18 @@ are the ones most likely to change your results.
 * FIX: Fixed the global-signal dimension and the smoothing call in rs-fMRI
   preprocessing.
 
-## Development version
-
-* FIX: the SiMLR optimizer generic `step()` has been renamed to
-  `optimizer_step()` (methods are now `optimizer_step.adam()`,
-  `optimizer_step.nadam()`, ...). The exported `step()` generic masked
-  `stats::step()`, so `step(lm(...))` failed with "no applicable method"
-  once ANTsR was attached. ANTsR no longer exports `step()`; code that called
-  `step(optimizer, ...)` (or `ANTsR::step()`) directly should call
-  `optimizer_step()` instead.
-
-* FIX: `sd()` on non-`antsImage` input ignored `na.rm`, so
-  `sd(c(1, 2, NA, 4), na.rm = TRUE)` returned `NA` once ANTsR was attached.
-  It now matches `stats::sd()`.
-
-## 0.4.0
+# ANTsR 0.4.0
 
 * ENH: better compilation and release style.
 * ENH: return boolean same size as image
 * ENH: improved decomposition methods
 * ENH: easier to use antsrSurf and antsrVol
 
-## 0.3.3
+# ANTsR 0.3.3
 
 * ENH: spare distance matrix, multi scale svd
 
-## 0.3.2
+# ANTsR 0.3.2
 
 * ENH: added domainImg option to plot.antsImage which can standardize plot.
 
@@ -439,7 +443,7 @@ are the ones most likely to change your results.
 
 * STYLE: iMath not ImageMath in ANTsR
 
-## 0.3.1
+# ANTsR 0.3.1
 
 * WIP: iMath improvements
 
@@ -465,11 +469,11 @@ are the ones most likely to change your results.
 
 * ENH: Suppress output from imageWrite.
 
-## 0.3.0
+# ANTsR 0.3.0
 
 First official release.
 
-
+<!-- Maintainer note, not release notes:
 
 # Tagging a beta release
 
@@ -480,3 +484,4 @@ git tag beta
 git push  --tags origin
 ```
 
+-->
