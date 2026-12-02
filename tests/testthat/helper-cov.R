@@ -44,3 +44,4 @@ expect_intended_despite_bug <- function(code, bug) {
       skip(paste0("known bug: ", bug, " (", conditionMessage(e), ")"))
     })
 }
+

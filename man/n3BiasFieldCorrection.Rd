@@ -14,7 +14,9 @@ n3BiasFieldCorrection(img, downsampleFactor, ...)
 \item{...}{not used}
 }
 \value{
-antsImage
+the corrected image, as a float antsImage (other pixel types are
+  converted to float before correction). If ANTs fails (for example, when
+  \code{downsampleFactor} is too large for the image), an error is raised.
 }
 \description{
 Perform N3 bias field correction on the given image

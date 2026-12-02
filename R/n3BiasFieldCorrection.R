@@ -5,7 +5,9 @@
 #' @param img antsImage to correct
 #' @param downsampleFactor integer e.g. 4 downsample by a factor of 4
 #' @param ... not used
-#' @return antsImage
+#' @return the corrected image, as a float antsImage (other pixel types are
+#'   converted to float before correction). If ANTs fails (for example, when
+#'   \code{downsampleFactor} is too large for the image), an error is raised.
 #' @author Shrinidhi KL
 #' @examples
 #'
@@ -20,7 +22,9 @@ n3BiasFieldCorrection <- function(img, downsampleFactor, ...) {
   if (img@pixeltype != "float") img <- antsImageClone(img, "float")
   outimg <- antsImageClone(img)
   args <- list(img@dimension, img, outimg, downsampleFactor)
-  pp <- ANTsRCore::N3BiasFieldCorrection(.int_antsProcessArguments(args))
+  # ANTsRCore (>= 0.8.6) raises an R error when ANTs fails, so a failure is
+  # never returned as an uncorrected copy of the input.
+  ANTsRCore::N3BiasFieldCorrection(.int_antsProcessArguments(args))
   return(outimg)
 }
 

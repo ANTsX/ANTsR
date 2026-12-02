@@ -25,7 +25,8 @@ make_cov_asl <- function(d = c(10, 10, 6), nt = 40, base = 1000, perf = 30,
 }
 
 test_that("aslPerfusion estimates positive perfusion with denoiser + robust", {
-  a <- make_cov_asl(halfperf = TRUE)
+  # 12 x 12 x 8 so the m0 image survives N3 with a downsample factor of 4
+  a <- make_cov_asl(d = c(12, 12, 8), halfperf = TRUE)
   moco <- ANTsR:::.motion_correction(a$img, moreaccurate = 0)
   expect_equal(dim(moco$moco_params), c(40, 14))
   expect_equal(names(moco$moco_params)[1:3], c("MetricPre", "MetricPost", "MOCOparam1"))
@@ -81,7 +82,7 @@ test_that("ASL callers handle zero CompCor components (constant data)", {
 })
 
 test_that("aslPerfusion non-robust path, argument checks", {
-  a <- make_cov_asl(nt = 20, seed = 2)
+  a <- make_cov_asl(d = c(12, 12, 8), nt = 20, seed = 2)
   capture.output(expect_null(aslPerfusion()))
   capture.output(expect_null(aslPerfusion(a$img, maskThresh = "a")))
   expect_error(aslPerfusion(list(1)), "must be a filename")
