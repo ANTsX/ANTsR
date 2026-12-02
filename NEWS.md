@@ -1,5 +1,14 @@
 # ANTsR 0.7.0
 
+* NEW: the `"lbfgs"` optimizer step uses a backtracking Armijo line search
+  when `full_energy_function` is supplied (as `simlr()` and `nsa_flow()` do),
+  so a step never increases the energy, whatever the learning rate. The
+  search starts from a unit step when curvature information is used, and
+  from the learning rate otherwise. If the curvature direction gives no
+  decrease, the inverse-Hessian estimate is reset and the plain descent
+  direction is searched instead. Without `full_energy_function` the step is
+  unchanged (learning rate times the search direction).
+
 * MAINT: requires ANTsRCore >= 0.8.6, where a failed ANTs routine is an R
   error instead of a silent return value of 1. `n3BiasFieldCorrection()`
   now errors when N3 fails (it no longer warns and returns the input
@@ -72,6 +81,31 @@
 * FIX: `sd()` on non-`antsImage` input ignored `na.rm`, so
   `sd(c(1, 2, NA, 4), na.rm = TRUE)` returned `NA` once ANTsR was attached.
   It now matches `stats::sd()`.
+
+* FIX: `nsa_flow()` no longer resets the global random number stream or
+  changes `RNGkind()` on every call. Its `seed` (default 42) is now applied
+  locally and the caller's `.Random.seed` / `RNGkind()` are restored on exit;
+  `seed = NULL` uses the ambient stream. The same applies to the fixed
+  initialisation seeds in `nsa_flow_pca()` / `nsa_flow_pca_fa()` and to
+  `antsr_random_features()`.
+
+* FIX: SiMLR optimizer fixes: `riemannian_adam` stepped uphill; the
+  bidirectional line search (used by the default `bidirectional_lookahead`)
+  never tried `-d`; `lookahead` discarded Adam's moment estimates; several
+  optimizers ignored the `learning_rate` / `myit` passed by `simlr()` and
+  `nsa_flow()`; `estimate_learning_rate_nsa()` searched along the ascent
+  direction and returned the lower bound of its search range; `lbfgs` stepped
+  uphill on its first step (and whenever the curvature condition failed),
+  applied the learning rate twice, and built its curvature pairs from the
+  descent rather than the ascent gradient, so the BFGS update never ran on
+  convex objectives.
+
+* FIX: `invariant_orthogonality_defect()` is now the scale-invariant version
+  (a non-normalized duplicate in `simlr.R` was masking it), and
+  `gradient_invariant_orthogonality_defect()` returns its exact gradient.
+  Identical duplicate definitions of `optimal_simlr_initializer()`,
+  `plot_energy_decomposition()`, `clip_gradient_norm()` and internal helpers
+  were removed.
 
 # ANTsR 0.6.7
 
