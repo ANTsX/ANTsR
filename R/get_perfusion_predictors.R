@@ -65,9 +65,12 @@
       denoisingParams <- data.matrix(data.frame(dnz$noiseu))
       dnz <- dnz$R2final
     }
-    if (exists("denoisingParams", inherits = FALSE)) {
+    # compcor() returns 0 columns for rank-0 (e.g. constant) data; leave
+    # that matrix unnamed so callers fall back to the motion regressors
+    if (exists("denoisingParams", inherits = FALSE) &&
+      ncol(denoisingParams) > 0) {
       compcorrnames <- paste("denoisingParams",
-        c(1:ncol(denoisingParams)),
+        seq_len(ncol(denoisingParams)),
         sep = ""
       )
       colnames(denoisingParams) <- c(compcorrnames)

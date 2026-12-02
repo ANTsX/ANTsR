@@ -41,7 +41,11 @@ that you may get slightly different results by scaling the input matrix
 before passing into this function.}
 }
 \value{
-dataframe of nuisance predictors is output
+matrix of nuisance predictors (time points by components), or of
+spatial vectors (voxels by components) if \code{returnv = TRUE}. At most
+the numerical rank of the high-variance matrix is returned, with a
+warning when fewer than \code{ncompcor} are available; constant input or
+an empty \code{highvarmatinds} selection gives a matrix with 0 columns.
 }
 \description{
 Compcors the input matrix using SVD and returns the result.

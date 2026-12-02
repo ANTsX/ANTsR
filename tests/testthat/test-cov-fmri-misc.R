@@ -86,6 +86,34 @@ test_that("compcor returns requested components for matrices and images", {
   expect_error(compcor(mat, ncompcor = 2, highvarmatinds = c(inds[1], NA)))
 })
 
+test_that("compcor returns 0 columns for rank-0 input or an empty selection", {
+  # constant voxels have rank 0 after centering
+  const <- matrix(1, 20, 2)
+  expect_warning(cc <- compcor(const, ncompcor = 3), "Only 0 CompCor")
+  expect_equal(dim(cc), c(20, 0))
+  expect_warning(v <- compcor(const, ncompcor = 3, returnv = TRUE), "Only 0")
+  expect_equal(dim(v), c(2, 0))
+  # an explicitly empty voxel selection is defined before svd() is called
+  set.seed(5)
+  mat <- matrix(rnorm(40), 20, 2)
+  expect_warning(
+    e <- compcor(mat, ncompcor = 2, highvarmatinds = integer(0)),
+    "No high-variance voxels"
+  )
+  expect_equal(dim(e), c(20, 0))
+  expect_warning(
+    ev <- compcor(mat, ncompcor = 2, highvarmatinds = integer(0), returnv = TRUE),
+    "No high-variance voxels"
+  )
+  expect_equal(dim(ev), c(0, 0))
+  # full-rank input: components agree with a separate SVD up to sign
+  set.seed(6)
+  m <- matrix(rnorm(20 * 6), 20, 6)
+  cc <- compcor(m, ncompcor = 2, highvarmatinds = 1:6)
+  ref <- svd(scale(m, scale = FALSE))$u[, 1:2]
+  expect_equal(abs(unname(cc)), abs(ref), tolerance = 1e-8)
+})
+
 test_that("makePointsImage and makePowersPointsImage label points", {
   mask2 <- makeImage(c(20, 20), 1)
   pts2 <- matrix(c(5, 5, 14, 14), ncol = 2, byrow = TRUE)
