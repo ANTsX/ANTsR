@@ -1,9 +1,10 @@
 context("fMRI / ASL fixes")
 
-# small synthetic tag/control ASL series: label effect in half of the voxels
-make_test_asl <- function(nt = 40, sz = 6) {
+# small synthetic tag/control ASL series: label effect in half of the voxels;
+# 12 x 12 x 8 so the m0 image survives N3 with a downsample factor of 4
+make_test_asl <- function(nt = 40, sz = c(12, 12, 8)) {
   set.seed(1)
-  dims <- c(sz, sz, sz, nt)
+  dims <- c(sz, nt)
   asl <- makeImage(dims, rnorm(prod(dims)) + 500)
   aslmean <- getAverageOfTimeSeries(asl)
   aslmask <- getMask(aslmean, 0.001, Inf)
