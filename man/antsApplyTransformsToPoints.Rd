@@ -24,8 +24,9 @@ antsRegistration where each transform is a filename.}
 
 \item{whichtoinvert}{vector of booleans, same length as transforms.
 Only \code{.mat} transforms can be inverted. If \code{NA} (the default),
-the first transform of a list of two or more is inverted when it is a
-\code{.mat}; otherwise the values given are used as is.}
+the \code{.mat} of a (\code{.mat}, displacement field) pair, as in
+\code{invtransforms} of \code{antsRegistration}, is inverted; otherwise
+nothing is.}
 }
 \value{
 same type as input. An error is raised if the transformation fails.

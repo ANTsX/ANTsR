@@ -55,8 +55,11 @@ as \code{.h5}.}
 whichtoinvert[i] is TRUE if transformlist[i] is a matrix, and the matrix should
 be inverted. If transformlist[i] is a warp field, whichtoinvert[i] must be FALSE.
 
-If the transform list is a matrix followed by a warp field, whichtoinvert
-defaults to c(TRUE,FALSE). Otherwise it defaults to rep(FALSE, length(transformlist)).}
+If the transform list is a \code{.mat} matrix followed by a displacement
+field (an image, or a \code{DisplacementFieldTransform}), as in the
+\code{invtransforms} of \code{antsRegistration}, whichtoinvert defaults
+to c(TRUE,FALSE). Otherwise (e.g. an affine followed by a composite
+transform or another affine) it defaults to rep(FALSE, length(transformlist)).}
 
 \item{compose}{if it is a character string pointing to a valid file location,
 this will force the function to return a composite transformation filename.}
@@ -67,7 +70,10 @@ this will force the function to return a composite transformation filename.}
 }
 \value{
 an antsImage or transformation filename is output. 1 -- Failure
-The output has the pixel type of \code{fixed}. The interpolation is
+The output has the pixel type of \code{fixed}, except that a vector
+image (\code{imagetype = 1}) is returned as \code{float} (\code{double}
+if either image is double or unsigned int), since its components can be
+negative or fractional. The interpolation is
 computed in single precision, or in double precision when \code{fixed} or
 \code{moving} is a double image.
 }

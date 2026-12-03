@@ -19,8 +19,9 @@
 #' antsRegistration where each transform is a filename.
 #' @param whichtoinvert vector of booleans, same length as transforms.
 #' Only \code{.mat} transforms can be inverted. If \code{NA} (the default),
-#' the first transform of a list of two or more is inverted when it is a
-#' \code{.mat}; otherwise the values given are used as is.
+#' the \code{.mat} of a (\code{.mat}, displacement field) pair, as in
+#' \code{invtransforms} of \code{antsRegistration}, is inverted; otherwise
+#' nothing is.
 #' @return same type as input. An error is raised if the transformation fails.
 #' @author Avants BB
 #' @examples
@@ -88,10 +89,14 @@ antsApplyTransformsToPoints <- function(
     mytx <- list()
     ismat <- grepl("\\.mat$", transformlist)
     if (all(is.na(whichtoinvert))) {
-      # default: invert the first transform of a list if it is a matrix,
-      # as in the invtransforms of antsRegistration
-      whichtoinvert <- seq_along(transformlist) == 1 &
-        length(transformlist) > 1 & ismat
+      # default: invert the .mat of an (affine .mat, displacement field)
+      # pair, as in the invtransforms of antsRegistration; two affines (e.g.
+      # .mat and .txt) or an affine and a composite are applied forward
+      whichtoinvert <- rep(FALSE, length(transformlist))
+      if (length(transformlist) == 2 && ismat[1] &&
+        .int_isDisplacementFieldFile(transformlist[2])) {
+        whichtoinvert[1] <- TRUE
+      }
     }
     # accept TRUE/FALSE or 1/0, as the image version does
     if (length(whichtoinvert) != length(transformlist)) {

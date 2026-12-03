@@ -215,3 +215,80 @@ test_that("antsApplyTransformsToPoints accepts 1/0 for whichtoinvert", {
   )
   unlink(tf)
 })
+
+test_that("an affine followed by a composite is not inverted by default", {
+  img <- makeImage(c(20, 20), 0)
+  img[11, 6] <- 1
+  t1 <- createAntsrTransform("AffineTransform", dimension = 2,
+    translation = c(2, 0))
+  t2 <- createAntsrTransform("AffineTransform", dimension = 2,
+    translation = c(3, 0))
+  comp <- composeAntsrTransforms(list(t2))
+  where <- function(o) which(as.array(o) > 0.5, arr.ind = TRUE)[1, ]
+  fwd <- antsApplyTransforms(img, img, list(t1, comp),
+    whichtoinvert = c(FALSE, FALSE))
+  expect_equal(where(fwd), c(row = 6, col = 6))
+  expect_equal(where(antsApplyTransforms(img, img, list(t1, comp))),
+    where(fwd))
+  # .mat followed by .txt: both forward
+  f1 <- tempfile(fileext = ".mat")
+  f2 <- tempfile(fileext = ".txt")
+  writeAntsrTransform(t1, f1)
+  writeAntsrTransform(t2, f2)
+  expect_equal(where(antsApplyTransforms(img, img, c(f1, f2))), where(fwd))
+  # (.mat, displacement field) still inverts the matrix
+  zero <- mergeChannels(list(img * 0, img * 0))
+  expect_equal(where(antsApplyTransforms(img, img, list(t1, zero))),
+    c(row = 13, col = 6))
+  unlink(c(f1, f2))
+})
+
+test_that("unsigned vectors are rotated in floating point", {
+  ref <- makeImage(c(8, 8), 0)
+  for (pt in c("unsigned int", "unsigned char")) {
+    mov <- mergeChannels(list(makeImage(c(8, 8), 1, pixeltype = pt),
+      makeImage(c(8, 8), 0, pixeltype = pt)))
+    antsSetDirection(mov, matrix(c(0, -1, 1, 0), 2))
+    antsSetOrigin(mov, c(0, 7))
+    idfile <- tempfile(fileext = ".mat")
+    writeAntsrTransform(
+      createAntsrTransform("AffineTransform", dimension = 2), idfile)
+    for (r in list(ref, antsImageClone(ref, pt))) {
+      out <- splitChannels(antsApplyTransforms(r, mov, idfile, imagetype = 1))
+      expect_equal(c(as.array(out[[1]])[4, 4], as.array(out[[2]])[4, 4]),
+        c(0, -1), info = pt)
+    }
+    unlink(idfile)
+  }
+})
+
+test_that("integer images are passed to the native code as floating point", {
+  idfile <- tempfile(fileext = ".mat")
+  writeAntsrTransform(createAntsrTransform("AffineTransform", dimension = 2),
+    idfile)
+  for (pt in c("unsigned char", "unsigned int")) {
+    img <- makeImage(c(8, 8), 6, pixeltype = pt)
+    small <- makeImage(c(3, 3), 0, pixeltype = pt)
+    for (k in 1:5) {
+      expect_true(all(as.array(antsApplyTransforms(small, img, idfile)) == 6),
+        info = pt)
+      expect_true(all(as.array(resampleImageToTarget(img, small)) == 6),
+        info = pt)
+    }
+  }
+  big <- makeImage(c(4, 4), 16777217, pixeltype = "unsigned int")
+  expect_true(all(as.array(antsApplyTransforms(big, big, idfile)) == 16777217))
+  unlink(idfile)
+})
+
+test_that("default point inversion needs a displacement field", {
+  tx <- createAntsrTransform("AffineTransform", dimension = 2,
+    translation = c(2, 0))
+  fmat <- tempfile(fileext = ".mat")
+  ftxt <- tempfile(fileext = ".txt")
+  writeAntsrTransform(tx, fmat)
+  writeAntsrTransform(tx, ftxt)
+  pts <- data.frame(x = 1, y = 0)
+  expect_equal(antsApplyTransformsToPoints(2, pts, c(fmat, ftxt))$x, 5)
+  unlink(c(fmat, ftxt))
+})

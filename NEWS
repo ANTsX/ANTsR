@@ -9,6 +9,23 @@
   rounded to single precision even with a double target. Other images are
   still computed in single precision.
 
+* FIX: `antsApplyTransforms()` and `resampleImageToTarget()` convert integer
+  images to the precision they compute in (an `unsigned char` image could
+  give wrong voxels), and compute in double for `unsigned int` images, so
+  values above 2^24 are not rounded.
+
+* ENH: `antsApplyTransforms()` accepts transform objects (`antsImage`
+  displacement fields and `antsrTransform`s) as well as filenames.
+  In-memory vector images (`imagetype = 1`) are rotated into the reference
+  basis, as ANTs does, in floating point, and returned as `float` (or
+  `double`).
+
+* BREAKING: the default `whichtoinvert` of `antsApplyTransforms()` and
+  `antsApplyTransformsToPoints()` inverts the `.mat` only of a (`.mat`,
+  displacement field) pair, as in `invtransforms`; an affine followed by a
+  composite transform or another affine is applied forward. Numeric
+  `whichtoinvert = 1/0` works for points as `TRUE/FALSE`.
+
 * MAINT: requires ANTsRCore >= 0.8.5, where the raw Rcpp bindings
   `fastMarchingExtension`, `robustMatrixTransform` and `antsImageMutualInformation`
   were renamed with a `cpp_` prefix so they no longer clash with the ANTsR

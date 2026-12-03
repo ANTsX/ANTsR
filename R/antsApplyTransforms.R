@@ -39,14 +39,20 @@
 #' whichtoinvert[i] is TRUE if transformlist[i] is a matrix, and the matrix should
 #' be inverted. If transformlist[i] is a warp field, whichtoinvert[i] must be FALSE.
 #'
-#' If the transform list is a matrix followed by a warp field, whichtoinvert
-#' defaults to c(TRUE,FALSE). Otherwise it defaults to rep(FALSE, length(transformlist)).
+#' If the transform list is a \code{.mat} matrix followed by a displacement
+#' field (an image, or a \code{DisplacementFieldTransform}), as in the
+#' \code{invtransforms} of \code{antsRegistration}, whichtoinvert defaults
+#' to c(TRUE,FALSE). Otherwise (e.g. an affine followed by a composite
+#' transform or another affine) it defaults to rep(FALSE, length(transformlist)).
 #' @param compose if it is a character string pointing to a valid file location,
 #' this will force the function to return a composite transformation filename.
 #' @param verbose print command and run verbose application of transform.
 #' @param ... extra parameters
 #' @return an antsImage or transformation filename is output. 1 -- Failure
-#' The output has the pixel type of \code{fixed}. The interpolation is
+#' The output has the pixel type of \code{fixed}, except that a vector
+#' image (\code{imagetype = 1}) is returned as \code{float} (\code{double}
+#' if either image is double or unsigned int), since its components can be
+#' negative or fractional. The interpolation is
 #' computed in single precision, or in double precision when \code{fixed} or
 #' \code{moving} is a double image.
 #' @author Shrinidhi KL, Avants BB
@@ -204,6 +210,11 @@ antsApplyTransforms <- function(
           # each channel and merge
           channels <- splitChannels(moving)
           if (imagetype == 1) {
+            # rotate and interpolate in floating point: an unsigned (or
+            # integer reference) vector cannot hold negative components
+            computeType <- if (.int_useDoublePrecision(f, moving)) "double" else "float"
+            channels <- lapply(channels, antsImageClone, computeType)
+            f <- antsImageClone(f, computeType)
             if (moving@components != moving@dimension) {
               stop(
                 "imagetype = 1 needs a vector image with one component per ",
@@ -237,8 +248,12 @@ antsApplyTransforms <- function(
       # compute in double when either image is double; the native code then
       # reads the moving, reference and output images as double images
       useDouble <- .int_useDoublePrecision(f, moving)
-      if (useDouble) f <- antsImageClone(f, "double")
-      m <- if (useDouble) antsImageClone(moving, "double") else moving
+      # the native code reads (and writes) the images in the precision it
+      # computes in, so integer images are converted first: an unsigned char
+      # moving image and output buffer gave wrong voxels
+      computeType <- if (useDouble) "double" else "float"
+      f <- if (f@pixeltype != computeType) antsImageClone(f, computeType) else f
+      m <- if (moving@pixeltype != computeType) antsImageClone(moving, computeType) else moving
       warpedmovout <- antsImageClone(m)
       if ((moving@dimension == 4) & (fixed@dimension == 3) &
         (imagetype == 0)) {
@@ -251,7 +266,11 @@ antsApplyTransforms <- function(
       #
       # else whichtoinvert = rep("F", length(transformlist))
       if (all(is.na(whichtoinvert))) {
-        if (length(transformlist) == 2 & grepl("\\.mat$", transformlist[1]) & !(grepl("\\.mat$", transformlist[2]))) {
+        # only an (affine .mat, displacement field) pair, e.g. invtransforms:
+        # an affine followed by a composite (.h5) or another affine (.txt)
+        # is applied forward
+        if (length(transformlist) == 2 && grepl("\\.mat$", transformlist[1]) &&
+          .int_isDisplacementFieldFile(transformlist[2])) {
           whichtoinvert <- c(TRUE, FALSE)
         } else {
           whichtoinvert <- rep(FALSE, length(transformlist))
@@ -463,5 +482,24 @@ antsApplyTransforms <- function(
 # as images of the computation precision, so a double image read in float
 # gives garbage; use double precision whenever either image is double.
 .int_useDoublePrecision <- function(fixed, moving) {
-  identical(fixed@pixeltype, "double") || identical(moving@pixeltype, "double")
+  identical(.int_floatingPixelType(fixed), "double") ||
+    identical(.int_floatingPixelType(moving), "double")
+}
+
+# The floating-point pixel type that holds every value of an image (and
+# fractional results computed from it): "double" for double and unsigned int
+# images (unsigned int values above 2^24 do not fit in a float), else "float".
+.int_floatingPixelType <- function(image) {
+  if (image@pixeltype %in% c("double", "unsigned int")) "double" else "float"
+}
+
+# Whether a transform file is a displacement field: an image file, or a
+# transform file (e.g. .h5) holding a DisplacementFieldTransform. An
+# unreadable file is not; .int_checkPointTransform() reports it.
+.int_isDisplacementFieldFile <- function(file) {
+  if (grepl("\\.(nii|nii\\.gz|nrrd|nhdr|mha|mhd)$", file, ignore.case = TRUE)) {
+    return(TRUE)
+  }
+  tx <- tryCatch(readAntsrTransform(file), error = function(e) NULL)
+  !is.null(tx) && identical(tx@type, "DisplacementFieldTransform")
 }

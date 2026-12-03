@@ -161,8 +161,9 @@ test_that("antsApplyTransformsToPoints honours whichtoinvert for a list", {
   expect_equal(mx(whichtoinvert = c(TRUE, FALSE)), 11, tolerance = 1e-4)
   expect_equal(mx(whichtoinvert = c(FALSE, TRUE)), 9, tolerance = 1e-4)
   expect_equal(mx(whichtoinvert = c(TRUE, TRUE)), 5, tolerance = 1e-4)
-  # default (NA): the first .mat of a list is inverted
-  expect_equal(mx(), 11, tolerance = 1e-4)
+  # default (NA): two affines are applied forward; only a (.mat,
+  # displacement field) pair inverts the .mat
+  expect_equal(mx(), 15, tolerance = 1e-4)
 
   # ".mat" must be the extension, not just anywhere in the name
   d <- tempfile("xmat")
