@@ -790,3 +790,23 @@ test_that("cropping and resampling a double image keeps its values", {
   expect_true(all(as.array(cropImageFromCenterPoint(d, c(9, 9), c(5, 5))) == 13))
   expect_true(all(as.array(resampleImageToTarget(d, makeImage(c(5, 5), 0))) == 13))
 })
+
+test_that("segmentationRefinement.predict keeps probabilities for integer labels", {
+  skip_if_not_installed("xgboost")
+  seg <- matrix(0, 10, 10)
+  seg[4:7, 4:7] <- 1
+  # integer labels: the probabilities used to take this unsigned-char type,
+  # so 0.9 came back as 0
+  segImg <- as.antsImage(seg, pixeltype = "unsigned char")
+  feat <- as.antsImage(matrix(rnorm(100), 10, 10))
+  registerS3method("predict", "fakeRefinementModel", function(object, newdata, ...) {
+    rep(object$p, 4 * nrow(newdata))
+  })
+  model <- structure(list(p = 0.9), class = "fakeRefinementModel")
+  out <- suppressMessages(segmentationRefinement.predict(segImg, 1,
+    list(model), list(feat), "T1", dilationRadius = 1))
+  prob <- out$ForegroundProbabilityImages[[1]]
+  expect_equal(pixeltype(prob), "float")
+  expect_equal(as.array(prob)[seg == 1], rep(0.9, 16), tolerance = 1e-6)
+  expect_true(all(as.array(out$RefinedSegmentationImage)[seg == 1] == 1))
+})

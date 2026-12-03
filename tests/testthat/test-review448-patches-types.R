@@ -251,3 +251,34 @@ test_that("'all' patch extraction treats NA mask voxels as unmasked", {
   rec <- reconstructImageFromPatches(all, mask, domainImageIsMask = TRUE)
   expect_equal(as.array(rec)[3, 3], 13)
 })
+
+test_that("reconstructImageFromPatches rejects list patches of different shapes", {
+  img <- makeImage(c(4, 4, 4), 1:64)
+  # one 2 x 2 x 2 patch and one 1 x 1 x 1 patch: the small one used to be
+  # recycled across all eight voxels
+  patches <- list(array(1, c(2, 2, 2)), array(5, c(1, 1, 1)))
+  expect_error(
+    reconstructImageFromPatches(patches, img, strideLength = c(2, 2, 4)),
+    "patches\\[\\[2\\]\\] has dimensions 1 x 1 x 1"
+  )
+  # a wrong shape with the same number of values is caught too
+  patches <- list(array(1, c(2, 2, 2)), array(5, c(4, 2, 1)))
+  expect_error(
+    reconstructImageFromPatches(patches, img, strideLength = c(2, 2, 4)),
+    "All patches must have the same dimensions"
+  )
+})
+
+test_that("antsApplyTransforms passes extra options for in-memory images", {
+  fixed <- makeImage(c(10, 10), 1)
+  moving <- makeImage(c(10, 10), 1)
+  tx <- createAntsrTransform(type = "AffineTransform", dimension = 2,
+    translation = c(5, 0))
+  txfile <- tempfile(fileext = ".mat")
+  on.exit(unlink(txfile))
+  writeAntsrTransform(tx, txfile)
+  out <- antsApplyTransforms(fixed, moving, txfile, `default-value` = 9)
+  # voxels that map outside the moving image get the default value
+  expect_true(any(as.array(out) == 9))
+  expect_true(any(as.array(out) == 1))
+})

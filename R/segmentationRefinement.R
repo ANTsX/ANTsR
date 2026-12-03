@@ -768,6 +768,10 @@ segmentationRefinement.predict <- function(
   }
 
   foregroundProbabilityImages <- list()
+  # the probabilities are fractions, so they get a float image with the
+  # segmentation's header: taking the segmentation's own pixel type (e.g.
+  # unsigned char for integer labels) truncated 0.9 to 0
+  probabilityReference <- antsImageClone(segmentationImage, "float")
 
   for (l in 1:length(labelSet))
   {
@@ -784,7 +788,7 @@ segmentationRefinement.predict <- function(
     if (length(which(segmentationSingleLabelArray == 1)) == 0) {
       foregroundProbabilityImages[[l]] <- as.antsImage(
         array(0, dim = dim(segmentationArray)),
-        reference = segmentationImage
+        reference = probabilityReference
       )
       message("    Warning:  No voxels exist for label ", label, ".")
       next
@@ -925,7 +929,7 @@ segmentationRefinement.predict <- function(
         foregroundProbabilitiesPerLabel[l, ],
         dim = dim(segmentationArray)
       ),
-      reference = segmentationImage
+      reference = probabilityReference
     )
   }
 

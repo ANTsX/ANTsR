@@ -93,6 +93,18 @@ reconstructImageFromPatches <- function( patches, domainImage,
   if( isListPatches )
     {
     patchDimension <- dim( patches[[1]] )
+    # each patch is flattened before it is added, so a patch of another shape
+    # would be recycled across the patch instead of raising an error
+    sameShape <- vapply( patches, function( p ) identical( dim( p ),
+      patchDimension ), logical( 1 ) )
+    if( !all( sameShape ) )
+      {
+      bad <- which( !sameShape )[1]
+      stop( "patches[[", bad, "]] has dimensions ",
+        paste( dim( patches[[bad]] ), collapse = " x " ), ", but patches[[1]] has ",
+        paste( patchDimension, collapse = " x " ),
+        ". All patches must have the same dimensions.", call. = FALSE )
+      }
     patchSize <- patchDimension[1:dimensionality]
     if( length( patchDimension ) > dimensionality )
       {

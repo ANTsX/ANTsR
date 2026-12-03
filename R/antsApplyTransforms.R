@@ -296,10 +296,12 @@ antsApplyTransforms <- function(
           mytx <- list(mytx, "-t", transformlist[i])
         }
       }
+      # extra options in ... (e.g. "default-value" = 9) go to the native
+      # code, as for filenames and in resampleImageToTarget()
       if (is.na(compose)) {
         args <- list(
-          d = fixed@dimension, i = m, o = warpedmovout, r = f, n = interpolator,
-          unlist(mytx)
+          d = fixed@dimension, i = m, o = warpedmovout, r = f,
+          n = interpolator, unlist(mytx), ...
         )
       }
       tfn <- paste(compose, "comptx.nii.gz", sep = "")
@@ -307,7 +309,7 @@ antsApplyTransforms <- function(
         mycompo <- paste("[", tfn, ",1]", sep = "")
         args <- list(
           d = fixed@dimension, i = m, o = mycompo, r = f,
-          n = interpolator, unlist(mytx)
+          n = interpolator, unlist(mytx), ...
         )
       }
       myargs <- .int_antsProcessArguments(c(args))
