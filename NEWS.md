@@ -91,6 +91,13 @@
   descent rather than the ascent gradient, so the BFGS update never ran on
   convex objectives.
 
+* BREAKING: with `optimizationStyle` set to `rmsprop`, `nadam`, `lars`,
+  `psgd`, `sgd_momentum` or `adagrad`, `simlr()` results change. These
+  optimizers now follow `simlr()`'s learning-rate schedule, which starts at
+  1.0 (as `adam` already did). Previously they used their own defaults
+  (0.001 to 0.1), so they barely moved from the initial solution. The default
+  `bidirectional_lookahead`, which uses a line search, is not affected.
+
 * FIX: `invariant_orthogonality_defect()` is now the scale-invariant version
   (a non-normalized duplicate in `simlr.R` was masking it), and
   `gradient_invariant_orthogonality_defect()` returns its exact gradient.
