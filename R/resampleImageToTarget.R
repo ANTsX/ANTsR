@@ -86,8 +86,12 @@ resampleImageToTarget <- function(image, target, interpType = "linear",
       inpixeltype <- fixed@pixeltype
       # compute in double when either image is double (see antsApplyTransforms)
       useDouble <- .int_useDoublePrecision(fixed, moving)
-      f <- if (useDouble) antsImageClone(fixed, "double") else fixed
-      m <- if (useDouble) antsImageClone(moving, "double") else moving
+      # the native code reads (and writes) the images in the precision it
+      # computes in, so integer images are converted first: an unsigned char
+      # moving image and output buffer gave wrong voxels
+      computeType <- if (useDouble) "double" else "float"
+      f <- if (fixed@pixeltype != computeType) antsImageClone(fixed, computeType) else fixed
+      m <- if (moving@pixeltype != computeType) antsImageClone(moving, computeType) else moving
       warpedmovout <- antsImageClone(m)
       if ((moving@dimension == 4) & (fixed@dimension == 3) & (imagetype == 0)) stop("Set imagetype 3 to transform time series images.")
       wmo <- warpedmovout

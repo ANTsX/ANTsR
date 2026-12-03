@@ -101,7 +101,7 @@ partialVolumeCorrection <- function(img, img.gm, img.wm, mask = NULL, proportion
   } else {
     # floating point so that NA and fractional corrected values survive
     img.corrected <- antsImageClone(
-      img, if (img@pixeltype == "double") "double" else "float"
+      img, .int_floatingPixelType(img)
     )
     img.corrected[mask > 0] <- values.corrected
     img.corrected[mask == 0] <- 0

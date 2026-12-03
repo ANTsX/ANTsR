@@ -120,16 +120,18 @@ are the ones most likely to change your results.
   as the third argument is taken as `strideLength`. It also works for images
   with a length-one axis (e.g. 1 x 8).
 * BREAKING: `reconstructImageFromPatches()` returns a `float` image (`double`
-  for a double `domainImage`) instead of the domain image's pixel type, so
-  an integer mask no longer truncates the patch values (e.g. to 0). An empty
-  list of patches from an empty mask reconstructs to zeros, as an empty
-  array already did.
+  for a double or `unsigned int` `domainImage`) instead of the domain
+  image's pixel type, so an integer mask no longer truncates the patch
+  values (e.g. to 0) and labels above 2^24 are not rounded. An empty list
+  of patches from an empty mask reconstructs to zeros, with the channels of
+  the image, as an empty array already did.
 * BREAKING: `cropImageFromCenterPoint()` centres the patch on the point (it
   was shifted by one or more voxels), keeps spacing and direction, and for
   even sizes uses the lower of the two central voxels, as ANTsPy. A centre
   near or outside the image is honoured, not clamped to the edge: the part of
-  the patch outside the image is zero. A double image gives a double patch
-  (it was float, losing precision).
+  the patch outside the image is zero. A double or `unsigned int` image
+  gives a double patch (it was float, losing precision), and an
+  `unsigned char` image no longer gives wrong voxels.
 
 ## Segmentation and other
 
@@ -151,11 +153,17 @@ are the ones most likely to change your results.
   integer mask, `rfSegmentation()` probability images are no longer
   truncated to 0/1 (see `matrixToImages()`).
 * BREAKING: `matrixToImages()` returns `float` images (`double` for a double
-  mask) instead of the mask's pixel type, so an integer mask no longer
+  or `unsigned int` mask) instead of the mask's pixel type, so an integer mask no longer
   truncates the values. This also affects its callers, e.g.
   `renormalizeProbabilityImages()` and `matrix2timeseries()`.
 * FIX: `getNeighborhoodInMask()` with a mask of another pixel type than the
-  image (e.g. an `unsigned char` mask) used the wrong voxels.
+  image (e.g. an `unsigned char` mask) used the wrong voxels, and fractional
+  mask values (e.g. 0.75) were dropped with an integer image; every mask
+  voxel > 0 is used.
+* FIX: `antsApplyTransforms()` and `resampleImageToTarget()` convert integer
+  images to the precision they compute in (an `unsigned char` image could
+  give wrong voxels), and compute in double for `unsigned int` images, so
+  values above 2^24 are not rounded.
 * BREAKING: `segmentationRefinement.predict()` labels a voxel background
   unless some label's probability exceeds 0.5 (any non-zero probability kept
   the whole dilated region), so refined segmentations are usually smaller.

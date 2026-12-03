@@ -16,9 +16,11 @@
 #'
 #' @return an ANTs image with the geometry of \code{domainImage}.  Its pixel
 #' type is \code{"float"}, or \code{"double"} when \code{domainImage} is
-#' double, so an integer mask does not truncate the patch values.  An empty
+#' double or unsigned int, so an integer mask does not truncate or round the
+#' patch values.  An empty
 #' list of patches (with \code{domainImageIsMask = TRUE}) gives an image of
-#' zeros.
+#' zeros, with the number of channels \code{extractImagePatches()} recorded
+#' on the list.
 #' @author Tustison NJ
 #' @examples
 #'
@@ -47,9 +49,9 @@ reconstructImageFromPatches <- function( patches, domainImage,
   isListPatches <- is.list( patches )
 
   # the domain image (or mask) gives only the geometry: the output is
-  # floating point so the averaged patch values are kept, and double if the
-  # domain image is double
-  outputPixelType <- if( domainImage@pixeltype == "double" ) "double" else "float"
+  # floating point so the averaged patch values are kept: double for a
+  # double or unsigned int domain image (float would round labels > 2^24)
+  outputPixelType <- .int_floatingPixelType( domainImage )
   # (as.antsImage( reference = ) would take the reference's pixel type)
   asOutputImage <- function( array, components )
     {
@@ -68,7 +70,17 @@ reconstructImageFromPatches <- function( patches, domainImage,
       {
       stop( "patches is an empty list." )
       }
-    return( asOutputImage( array( 0, dim = imageSize ), 1 ) )
+    # extractImagePatches() records the dimensions of a patch on an empty
+    # list, so a multi-channel image keeps its channels
+    patchDimension <- attr( patches, "patchDimension" )
+    components <- if( length( patchDimension ) > dimensionality )
+      patchDimension[dimensionality + 1] else 1
+    if( components == 1 )
+      {
+      return( asOutputImage( array( 0, dim = imageSize ), 1 ) )
+      }
+    return( asOutputImage( array( 0, dim = c( components, imageSize ) ),
+      components ) )
     }
 
   patchSize <- c()

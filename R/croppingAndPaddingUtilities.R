@@ -147,11 +147,11 @@ cropImageFromCenterPoint <- function( image, centerPoint, patchSize )
   patchOrigin <- antsGetOrigin( image ) +
     as.numeric( direction %*% ( ( indexOffset - 1 ) * spacing ) )
 
-  # the patch is resampled into the target's pixel type, so keep double
-  # images double
+  # the patch is resampled into the target's pixel type: float, or double
+  # for double and unsigned int images, whose values float would round
   patchImage <- makeImage( patchSize, 0, spacing = spacing,
     origin = patchOrigin, direction = direction,
-    pixeltype = if( image@pixeltype == "double" ) "double" else "float" )
+    pixeltype = .int_floatingPixelType( image ) )
 
   return( resampleImageToTarget( image, patchImage ) )
 }

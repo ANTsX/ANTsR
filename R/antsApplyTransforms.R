@@ -180,8 +180,12 @@ antsApplyTransforms <- function(
       # compute in double when either image is double; the native code then
       # reads the moving, reference and output images as double images
       useDouble <- .int_useDoublePrecision(fixed, moving)
-      f <- if (useDouble) antsImageClone(fixed, "double") else fixed
-      m <- if (useDouble) antsImageClone(moving, "double") else moving
+      # the native code reads (and writes) the images in the precision it
+      # computes in, so integer images are converted first: an unsigned char
+      # moving image and output buffer gave wrong voxels
+      computeType <- if (useDouble) "double" else "float"
+      f <- if (fixed@pixeltype != computeType) antsImageClone(fixed, computeType) else fixed
+      m <- if (moving@pixeltype != computeType) antsImageClone(moving, computeType) else moving
       warpedmovout <- antsImageClone(m)
       if ((moving@dimension == 4) & (fixed@dimension == 3) &
         (imagetype == 0)) {
@@ -332,7 +336,16 @@ antsApplyTransforms <- function(
 # antsApplyTransforms computes in single precision ("--float 1") unless asked
 # for double. The native code reads the moving, reference and output images
 # as images of the computation precision, so a double image read in float
-# gives garbage; use double precision whenever either image is double.
+# gives garbage; use double precision whenever either image is double (or
+# unsigned int, whose values above 2^24 float would round).
 .int_useDoublePrecision <- function(fixed, moving) {
-  identical(fixed@pixeltype, "double") || identical(moving@pixeltype, "double")
+  identical(.int_floatingPixelType(fixed), "double") ||
+    identical(.int_floatingPixelType(moving), "double")
+}
+
+# The floating-point pixel type that holds every value of an image (and
+# fractional results computed from it): "double" for double and unsigned int
+# images (unsigned int values above 2^24 do not fit in a float), else "float".
+.int_floatingPixelType <- function(image) {
+  if (image@pixeltype %in% c("double", "unsigned int")) "double" else "float"
 }

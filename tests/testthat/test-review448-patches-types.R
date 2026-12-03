@@ -118,3 +118,61 @@ test_that("getNeighborhoodInMask uses the same voxels whatever the mask type", {
       ref, info = pt)
   }
 })
+
+test_that("integer images are cropped and resampled correctly", {
+  for (pt in c("unsigned char", "unsigned int", "float")) {
+    img <- makeImage(c(8, 8), 6, pixeltype = pt)
+    for (k in 1:5) {
+      crop <- cropImageFromCenterPoint(img, c(3, 3), c(3, 3))
+      expect_true(all(as.array(crop) == 6), info = pt)
+    }
+    small <- makeImage(c(3, 3), 0, pixeltype = pt)
+    for (k in 1:5) {
+      expect_true(all(as.array(resampleImageToTarget(img, small)) == 6),
+        info = pt)
+    }
+  }
+})
+
+test_that("unsigned int labels above 2^24 keep their exact value", {
+  big <- 16777217
+  mask <- makeImage(c(4, 4), 1, pixeltype = "unsigned int")
+  imgs <- matrixToImages(matrix(big, 1, 16), mask)
+  expect_equal(imgs[[1]]@pixeltype, "double")
+  expect_true(all(as.array(imgs[[1]]) == big))
+  img <- makeImage(c(4, 4), big, pixeltype = "unsigned int")
+  p <- extractImagePatches(img, c(1, 1), "all", maskImage = mask)
+  rec <- reconstructImageFromPatches(p, mask, domainImageIsMask = TRUE)
+  expect_equal(rec@pixeltype, "double")
+  expect_true(all(as.array(rec) == big))
+  crop <- cropImageFromCenterPoint(img, c(1, 1), c(3, 3))
+  expect_true(all(as.array(crop) == big))
+})
+
+test_that("fractional mask voxels are kept for integer images", {
+  mask <- makeImage(c(5, 5), 0)
+  mask[3, 3] <- 0.75
+  for (pt in c("unsigned char", "unsigned int", "float", "double")) {
+    img <- makeImage(c(5, 5), 2, pixeltype = pt)
+    nb <- getNeighborhoodInMask(img, mask, c(1, 1))
+    expect_equal(dim(nb), c(9L, 1L), info = pt)
+    # the centre voxel; neighbours outside the mask are NA by default
+    expect_equal(nb[5, 1], 2, info = pt)
+  }
+})
+
+test_that("an empty mask keeps the channels of multi-channel patches", {
+  ch <- as.antsImage(matrix((1:16) / 16, 4))
+  img <- mergeChannels(list(ch, ch))
+  mask <- antsImageClone(ch * 0, "unsigned char")
+  recs <- lapply(c(FALSE, TRUE), function(asArray) {
+    p <- extractImagePatches(img, c(2, 2), "all", maskImage = mask,
+      returnAsArray = asArray)
+    reconstructImageFromPatches(p, mask, domainImageIsMask = TRUE)
+  })
+  for (rec in recs) {
+    expect_equal(rec@components, 2L)
+    expect_equal(dim(rec), c(4L, 4L))
+    expect_true(all(as.array(rec) == 0))
+  }
+})

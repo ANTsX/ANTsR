@@ -236,6 +236,13 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
     {
     return( patchArray )
     } else {
+    if( length( patchList ) == 0 )
+      {
+      # an empty list carries no patch, so record the dimensions of one (as
+      # an empty array does) for reconstructImageFromPatches()
+      attr( patchList, "patchDimension" ) <- if( numberOfImageComponents > 1 )
+        c( patchSize, numberOfImageComponents ) else patchSize
+      }
     return( patchList )
     }
 }

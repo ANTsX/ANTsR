@@ -150,10 +150,9 @@ getNeighborhoodInMask <- function(image, mask, radius, physical.coordinates = FA
   }
   # ANTsRCore before 0.9.0 reads the mask as an image of the image's pixel
   # type, so a mask of another type (e.g. unsigned char with a float image)
-  # selects the wrong voxels
-  if (mask@pixeltype != image@pixeltype) {
-    mask <- antsImageClone(mask, image@pixeltype)
-  }
+  # selects the wrong voxels. Apply the mask > 0 rule first, then convert:
+  # converting a fractional mask (e.g. 0.75) to an integer type drops voxels
+  mask <- antsImageClone(mask > 0, image@pixeltype)
 
   if (!is.numeric(radius)) {
     stop("radius must be of class 'numeric'")
