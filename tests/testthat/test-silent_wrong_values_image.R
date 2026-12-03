@@ -113,6 +113,21 @@ test_that("maskImage binarizes with a scalar level", {
   )
 })
 
+test_that("maskImage keeps voxels when a level is repeated 256 times", {
+  # the per-level comparisons are unsigned-char images; adding 256 matches
+  # wrapped to 0 and erased every matching voxel
+  img <- as.antsImage(matrix(c(5, 7, 9, 11), 2, 2))
+  seg <- as.antsImage(matrix(c(1, 1, 2, 0), 2, 2))
+  expect_equal(
+    as.array(maskImage(img, seg, rep(1, 256))),
+    matrix(c(5, 7, 0, 0), 2, 2)
+  )
+  expect_equal(
+    as.array(maskImage(img, seg, c(rep(1, 255), 2, 1), binarize = TRUE)),
+    matrix(c(1, 1, 1, 0), 2, 2)
+  )
+})
+
 test_that("round(img, digits) honors digits; cumulative Math functions work", {
   vals <- c(1.234, 2.345, 3.456, 4.567)
   img <- as.antsImage(matrix(vals, 2, 2))

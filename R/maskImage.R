@@ -27,16 +27,18 @@
 #'
 #' @export maskImage
 maskImage <- function(img.in, img.mask, level = 1, binarize = FALSE) {
-  level <- as.numeric(unlist(level))
+  level <- unique(as.numeric(unlist(level)))
   img.in <- check_ants(img.in)
   img.mask <- check_ants(img.mask)
   # one rule for one or several levels: keep img.in where the mask has any of
   # the levels and set every other voxel to 0. (Several levels used to start
   # from img.in * 0, which keeps NA outside the mask, so binarize = TRUE
-  # turned it into 1.)
+  # turned it into 1.) The levels are joined with a logical OR, not summed:
+  # the comparisons are unsigned-char images, so a sum of 256 matches wraps
+  # to 0 and would drop those voxels from the mask.
   inmask <- img.mask == level[1]
   for (mylevel in level[-1]) {
-    inmask <- inmask + (img.mask == mylevel)
+    inmask <- inmask | (img.mask == mylevel)
   }
   img.out <- antsImageClone(img.in)
   img.out[inmask == 0] <- 0
