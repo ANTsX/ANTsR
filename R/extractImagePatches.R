@@ -481,7 +481,11 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
       }
     midPatchOffset <- .patchCenterOffset( patchSize )
     centres <- corners + rep( midPatchOffset, each = nrow( corners ) )
-    corners <- corners[maskArray[centres] != 0, , drop = FALSE]
+    # an NA mask voxel is not masked, as in the count-limited extraction
+    # (which() drops it); a logical NA index would add a row of NAs
+    centreValues <- maskArray[centres]
+    corners <- corners[!is.na( centreValues ) & centreValues != 0, ,
+      drop = FALSE]
     }
   corners
 }

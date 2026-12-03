@@ -27,30 +27,21 @@
 #'
 #' @export maskImage
 maskImage <- function(img.in, img.mask, level = 1, binarize = FALSE) {
-  level <- as.numeric(level)
-  if (is.numeric(level) & length(level) == 1) {
-    img.in <- check_ants(img.in)
-    img.out <- antsImageClone(img.in)
-    img.mask <- check_ants(img.mask)
-    img.out[img.mask != level] <- 0
-    if (binarize) {
-      img.out[img.out != 0] <- 1
-    }
-    return(img.out)
+  level <- as.numeric(unlist(level))
+  img.in <- check_ants(img.in)
+  img.mask <- check_ants(img.mask)
+  # one rule for one or several levels: keep img.in where the mask has any of
+  # the levels and set every other voxel to 0. (Several levels used to start
+  # from img.in * 0, which keeps NA outside the mask, so binarize = TRUE
+  # turned it into 1.)
+  inmask <- img.mask == level[1]
+  for (mylevel in level[-1]) {
+    inmask <- inmask + (img.mask == mylevel)
   }
-  if ((is.list(level)) |
-    (is.numeric(level) &
-      length(level) > 1)) {
-    img.in <- check_ants(img.in)
-    img.out <- antsImageClone(img.in) * 0
-    img.mask <- check_ants(img.mask)
-    for (mylevel in level) {
-      myval <- as.numeric(mylevel)
-      img.out[img.mask == myval] <- img.in[img.mask == myval]
-    }
-    if (binarize) {
-      img.out[img.out != 0] <- 1
-    }
-    return(img.out)
+  img.out <- antsImageClone(img.in)
+  img.out[inmask == 0] <- 0
+  if (binarize) {
+    img.out[img.out != 0] <- 1
   }
+  img.out
 }

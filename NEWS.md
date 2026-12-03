@@ -70,6 +70,13 @@ are the ones most likely to change your results.
 
 ## Image operations
 
+* FIX: `antsImageClone()` of a 3-D double image to `unsigned int` returned
+  an image without a component count (an ANTsRCore defect), so its voxels
+  could not be read; this broke e.g. `antsApplyTransforms()` and
+  `resampleImageToTarget()` of 3-D `unsigned int` images.
+* FIX: `maskImage()` with several levels sets voxels outside the mask to 0
+  even when they are NA (with `binarize = TRUE` an NA became 1), as with a
+  single level.
 * BREAKING: arithmetic between an antsImage and an R array, unary minus and
   Math functions without their own method (e.g. `log1p`) no longer truncate
   or wrap values of `unsigned char`/`unsigned int` images: the result is
@@ -125,6 +132,11 @@ are the ones most likely to change your results.
   while `reconstructImageFromPatches(domainImageIsMask = TRUE)` applied it,
   putting values in the wrong place). `reconstructImageFromPatches()` also
   applies the mask for `strideLength` > 1.
+* FIX: `extractImagePatches(maxNumberOfPatches = "all", maskImage = )`,
+  `extractImagePatchCoordinates()` and
+  `reconstructImageFromPatches(domainImageIsMask = TRUE)` treat an NA mask
+  voxel as unmasked, as the count-limited extraction does (it gave a patch
+  at NA coordinates and an error).
 * FIX: `reconstructImageFromPatches()` errors when the number of patches
   does not match its `strideLength` (and mask), instead of silently placing
   them wrongly or failing with a subscript error; e.g. a patch size passed

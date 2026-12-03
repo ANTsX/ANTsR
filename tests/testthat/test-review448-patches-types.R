@@ -199,3 +199,55 @@ test_that("values above 2^24 are kept whatever the mask's pixel type", {
     makeImage(c(4, 4), 1, pixeltype = "unsigned char"))
   expect_equal(small[[1]]@pixeltype, "float")
 })
+
+test_that("3-D unsigned int images can be transformed and read", {
+  img <- makeImage(c(6, 6, 6), 7, pixeltype = "unsigned int")
+  idfile <- tempfile(fileext = ".mat")
+  writeAntsrTransform(createAntsrTransform("AffineTransform", dimension = 3),
+    idfile)
+  out <- antsApplyTransforms(img, img, idfile)
+  expect_equal(out@components, 1L)
+  expect_equal(out@pixeltype, "unsigned int")
+  expect_true(all(as.array(out) == 7))
+  out2 <- resampleImageToTarget(img, img)
+  expect_equal(out2@components, 1L)
+  expect_true(all(as.array(out2) == 7))
+  # the clone itself (the ANTsRCore defect)
+  cl <- antsImageClone(antsImageClone(img, "double"), "unsigned int")
+  expect_equal(cl@components, 1L)
+  expect_true(all(as.array(cl) == 7))
+  unlink(idfile)
+})
+
+test_that("maskImage sets NA outside the mask to 0 for several levels", {
+  img <- as.antsImage(matrix(c(NA, 2, 3, 4), 2))
+  lab <- as.antsImage(matrix(c(0, 1, 2, 3), 2))
+  for (lev in list(1, c(1, 2))) {
+    for (b in c(FALSE, TRUE)) {
+      out <- as.array(maskImage(img, lab, lev, binarize = b))
+      expect_equal(out[1, 1], 0, info = paste(length(lev), b))
+      expect_equal(out[2, 1], if (b) 1 else 2, info = paste(length(lev), b))
+      expect_equal(out[2, 2], 0, info = paste(length(lev), b))
+    }
+  }
+  out <- as.array(maskImage(img, lab, c(1, 2)))
+  expect_equal(out[1, 2], 3)
+})
+
+test_that("'all' patch extraction treats NA mask voxels as unmasked", {
+  img <- as.antsImage(matrix(as.numeric(1:25), 5))
+  m <- matrix(0, 5, 5)
+  m[3, 3] <- 1
+  m[2, 2] <- NA
+  mask <- as.antsImage(m)
+  one <- extractImagePatches(img, c(3, 3), 1, maskImage = mask,
+    randomize = FALSE)
+  all <- extractImagePatches(img, c(3, 3), "all", maskImage = mask)
+  expect_length(all, 1)
+  expect_equal(all[[1]], one[[1]])
+  xy <- extractImagePatchCoordinates(img, c(3, 3), "all", maskImage = mask,
+    physicalCoordinates = FALSE)
+  expect_false(anyNA(xy))
+  rec <- reconstructImageFromPatches(all, mask, domainImageIsMask = TRUE)
+  expect_equal(as.array(rec)[3, 3], 13)
+})
