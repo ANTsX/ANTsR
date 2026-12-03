@@ -98,9 +98,19 @@
   (0.001 to 0.1), so they barely moved from the initial solution. The default
   `bidirectional_lookahead`, which uses a line search, is not affected.
 
-* FIX: `invariant_orthogonality_defect()` is now the scale-invariant version
-  (a non-normalized duplicate in `simlr.R` was masking it), and
+* BREAKING: `invariant_orthogonality_defect()` is now the scale-invariant
+  version (a non-normalized duplicate in `simlr.R` was masking it), and
   `gradient_invariant_orthogonality_defect()` returns its exact gradient.
+  The defect is now divided by `||A||_F^4`, so its values change scale. This
+  changes `simlr()` results with an `"ortho"` constraint (e.g.
+  `constraint = "orthox0.1x1"`): the orthogonality penalty weighed against
+  the similarity term is scaled by `1 / ||V||_F^4`. With typical loadings
+  `||V||_F` is about 0.5, so the penalty is roughly 10x heavier; lower the
+  weight (the second field of `constraint`) to recover the old balance. The
+  default `"nsaflowx0.5x10"` constraint does not use this penalty, but the
+  `feature_orthogonality` values that `simlr()` reports in `energyPath`
+  change scale. `simlr_feature_orth()`, `orth_residual()` and
+  `nsa_flow_torch()` also now report or use the scale-invariant value.
   Identical duplicate definitions of `optimal_simlr_initializer()`,
   `plot_energy_decomposition()`, `clip_gradient_norm()` and internal helpers
   were removed.

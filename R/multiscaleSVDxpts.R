@@ -3942,10 +3942,16 @@ nsa_flow <- function(
             cat(paste("Estimated initial learning rate:", initial_learning_rate, "\n"))
     }
   opt <- create_optimizer( optimizer, vmats = list(Y), learning_rate = lr )
-  # Start the best-energy tracker at the energy of the initial point so that
-  # the backtracking below also guards the first step (with best = Inf the
-  # first step was accepted unconditionally, however large).
-  best_total_energy <- nsa_energy(Y)
+  # Start the best-energy tracker at the initial point so that the
+  # backtracking below also guards the first step (with best = Inf the first
+  # step was accepted unconditionally, however large). Store the initial point
+  # as the loop stores its iterates -- retracted and, if requested,
+  # non-negative -- and score it the same way, so that if no iteration beats
+  # it the returned Y still satisfies the constraints.
+  best_Y <- nsa_flow_retract_auto(Y, w, retraction)
+  if (apply_nonneg) best_Y <- pmax(best_Y, 0)
+  best_total_energy <- 0.5 * fid_eta * sum((best_Y - X0)^2) +
+    0.25 * c_orth * defect_fast(best_Y)
   best_Y_iteration <- 0
   for (it in seq_len(max_iter)) {
     # --- Fidelity descent dir ---
