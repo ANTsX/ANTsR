@@ -24,6 +24,8 @@ for large pointsets.}
 antsRegistration where each transform is a filename.}
 
 \item{whichtoinvert}{vector of booleans, same length as transforms.
+\code{TRUE/FALSE} or \code{1/0}.  Only \code{.mat} or \code{.txt}
+matrices can be inverted.
 If \code{NA} (the default), the \code{.mat} of a (\code{.mat},
 displacement field) pair, as in \code{invtransforms} of
 \code{antsRegistration}, is inverted; otherwise nothing is.}

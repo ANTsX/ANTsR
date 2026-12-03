@@ -192,6 +192,7 @@ test_that("compcor highvarmatinds routing", {
 
 test_that("plotPrettyGraph vertexSize routing", {
   skip_if_not_installed("sna")
+  skip_if_not_installed("igraph")
   set.seed(1)
   A <- matrix(runif(16), 4)
   A <- (A + t(A)) / 2

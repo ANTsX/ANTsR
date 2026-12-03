@@ -11,7 +11,8 @@ are the ones most likely to change your results.
   list is no longer always inverted: by default only an (affine `.mat`, warp)
   pair gets `whichtoinvert = c(TRUE, FALSE)` (two affines saved as `.mat`
   and `.txt` are both applied forward), and asking to invert a warp is
-  an error. New `precision = c("float", "double")` (double is kept for a
+  an error; `whichtoinvert` may be `TRUE/FALSE` or `1/0`. New
+  `precision = c("float", "double")` (double is kept for a
   double antsImage of points). It errors when there are fewer coordinate
   columns than `dim` or the native call fails, instead of returning the input.
   Transforms are checked in R first: an unreadable transform or displacement
@@ -19,6 +20,16 @@ are the ones most likely to change your results.
   differs from `dim` gives an error (an unreadable `.mat` or `.nrrd` crashed
   R, a truncated field was applied as the identity, and a 3D transform was
   silently applied to 2D points).
+* ENH: `antsApplyTransforms()` accepts transform objects (`antsImage`
+  displacement fields and `antsrTransform`s, also in a list with filenames)
+  as well as filenames; `composeDisplacementFields()` uses this instead of
+  writing its own temporary files. In-memory vector images
+  (`imagetype = 1`) are rotated into the reference basis, as ANTs does, in
+  floating point, and returned as `float` (or `double`).
+* BREAKING: the default `whichtoinvert` of `antsApplyTransforms()` inverts
+  the `.mat` only of a (`.mat`, displacement field) pair, as in
+  `invtransforms`; an affine followed by a composite transform or another
+  affine was inverted and is now applied forward.
 * FIX: `antsRegistration()` now honours `samplingPercentage` for `Rigid`,
   `Affine`, `Similarity`, `Translation`, `QuickRigid`, `DenseRigid` and
   `BOLD*` (it was ignored); default results are unchanged.
