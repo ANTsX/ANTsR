@@ -176,3 +176,26 @@ test_that("an empty mask keeps the channels of multi-channel patches", {
     expect_true(all(as.array(rec) == 0))
   }
 })
+
+test_that("values above 2^24 are kept whatever the mask's pixel type", {
+  big <- 16777217
+  img <- as.antsImage(matrix(big, 4, 4), pixeltype = "double")
+  for (pt in c("unsigned char", "unsigned int", "float", "double")) {
+    mask <- makeImage(c(4, 4), 1, pixeltype = pt)
+    imgs <- matrixToImages(matrix(c(big, 0.25), 2, 16), mask)
+    expect_equal(imgs[[1]]@pixeltype, "double", info = pt)
+    expect_true(all(as.array(imgs[[1]]) == big), info = pt)
+    # a row of small values stays float (unless the mask needs double)
+    expect_true(all(as.array(imgs[[2]]) == 0.25), info = pt)
+    for (asArray in c(FALSE, TRUE)) {
+      p <- extractImagePatches(img, c(1, 1), "all", maskImage = mask,
+        returnAsArray = asArray)
+      rec <- reconstructImageFromPatches(p, mask, domainImageIsMask = TRUE)
+      expect_equal(rec@pixeltype, "double", info = pt)
+      expect_true(all(as.array(rec) == big), info = pt)
+    }
+  }
+  small <- matrixToImages(matrix(0.25, 1, 16),
+    makeImage(c(4, 4), 1, pixeltype = "unsigned char"))
+  expect_equal(small[[1]]@pixeltype, "float")
+})

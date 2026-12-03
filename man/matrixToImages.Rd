@@ -15,7 +15,8 @@ are unmasked and written as images. The mask defines the output image space.}
 }
 \value{
 a list of images, one per row of \code{dataMatrix}, of pixel type
-\code{"float"} (\code{"double"} for a double or unsigned int mask) whatever the pixel
+\code{"float"} (\code{"double"} for a double or unsigned int mask, or
+for a row with a value beyond 2^24 in magnitude) whatever the pixel
 type of the mask.
 }
 \description{

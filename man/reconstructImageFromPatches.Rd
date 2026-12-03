@@ -32,8 +32,8 @@ patches are then those from \code{extractImagePatches( image, patchSize,
 \value{
 an ANTs image with the geometry of \code{domainImage}.  Its pixel
 type is \code{"float"}, or \code{"double"} when \code{domainImage} is
-double or unsigned int, so an integer mask does not truncate or round the
-patch values.  An empty
+double or unsigned int or a patch value exceeds 2^24 in magnitude, so an
+integer mask of any type does not truncate or round the patch values.  An empty
 list of patches (with \code{domainImageIsMask = TRUE}) gives an image of
 zeros, with the number of channels \code{extractImagePatches()} recorded
 on the list.

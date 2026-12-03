@@ -16,8 +16,8 @@
 #'
 #' @return an ANTs image with the geometry of \code{domainImage}.  Its pixel
 #' type is \code{"float"}, or \code{"double"} when \code{domainImage} is
-#' double or unsigned int, so an integer mask does not truncate or round the
-#' patch values.  An empty
+#' double or unsigned int or a patch value exceeds 2^24 in magnitude, so an
+#' integer mask of any type does not truncate or round the patch values.  An empty
 #' list of patches (with \code{domainImageIsMask = TRUE}) gives an image of
 #' zeros, with the number of channels \code{extractImagePatches()} recorded
 #' on the list.
@@ -50,8 +50,13 @@ reconstructImageFromPatches <- function( patches, domainImage,
 
   # the domain image (or mask) gives only the geometry: the output is
   # floating point so the averaged patch values are kept: double for a
-  # double or unsigned int domain image (float would round labels > 2^24)
-  outputPixelType <- .int_floatingPixelType( domainImage )
+  # double or unsigned int domain image, or for patch values beyond 2^24
+  # (float would round such labels), whatever the mask's pixel type
+  patchRange <- if( isListPatches )
+    vapply( patches, function( p ) max( c( 0, abs( p ) ), na.rm = TRUE ), 0 )
+    else patches
+  outputPixelType <- .int_floatingPixelType( domainImage, patchRange )
+  rm( patchRange )
   # (as.antsImage( reference = ) would take the reference's pixel type)
   asOutputImage <- function( array, components )
     {

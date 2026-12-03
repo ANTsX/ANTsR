@@ -133,7 +133,8 @@ are the ones most likely to change your results.
 * BREAKING: `reconstructImageFromPatches()` returns a `float` image (`double`
   for a double or `unsigned int` `domainImage`) instead of the domain
   image's pixel type, so an integer mask no longer truncates the patch
-  values (e.g. to 0) and labels above 2^24 are not rounded. An empty list
+  values (e.g. to 0); patch values above 2^24 also give `double`, so large
+  labels are not rounded whatever the mask's pixel type. An empty list
   of patches from an empty mask reconstructs to zeros, with the channels of
   the image, as an empty array already did.
 * BREAKING: `cropImageFromCenterPoint()` centres the patch on the point (it
@@ -164,7 +165,7 @@ are the ones most likely to change your results.
   integer mask, `rfSegmentation()` probability images are no longer
   truncated to 0/1 (see `matrixToImages()`).
 * BREAKING: `matrixToImages()` returns `float` images (`double` for a double
-  or `unsigned int` mask) instead of the mask's pixel type, so an integer mask no longer
+  or `unsigned int` mask, or a row with values above 2^24) instead of the mask's pixel type, so an integer mask no longer
   truncates the values. This also affects its callers, e.g.
   `renormalizeProbabilityImages()` and `matrix2timeseries()`.
 * FIX: `getNeighborhoodInMask()` with a mask of another pixel type than the

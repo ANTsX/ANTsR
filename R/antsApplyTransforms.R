@@ -490,8 +490,17 @@ antsApplyTransforms <- function(
 # The floating-point pixel type that holds every value of an image (and
 # fractional results computed from it): "double" for double and unsigned int
 # images (unsigned int values above 2^24 do not fit in a float), else "float".
-.int_floatingPixelType <- function(image) {
-  if (image@pixeltype %in% c("double", "unsigned int")) "double" else "float"
+# With values (e.g. data written into a mask's geometry), "double" also when
+# any finite value exceeds 2^24 in magnitude, where float cannot hold every
+# integer (16777217 would become 16777216).
+.int_floatingPixelType <- function(image, values = NULL) {
+  if (image@pixeltype %in% c("double", "unsigned int")) {
+    return("double")
+  }
+  if (length(values) > 0 && any(abs(values) > 2^24, na.rm = TRUE)) {
+    return("double")
+  }
+  "float"
 }
 
 # Whether a transform file is a displacement field: an image file, or a
