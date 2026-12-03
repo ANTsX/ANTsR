@@ -85,6 +85,7 @@ test_that("filterfMRIforNetworkAnalysis keeps the glasso estimate with nuisance 
 
 test_that("plotPrettyGraph accepts per-vertex sizes", {
   skip_if_not_installed("sna")
+  skip_if_not_installed("igraph")
   set.seed(1)
   A <- matrix(runif(16), 4)
   A <- (A + t(A)) / 2
@@ -220,6 +221,7 @@ test_that("vectors of NAs are rejected instead of flowing into results", {
 
 test_that("plotPrettyGraph rejects NA vertex sizes", {
   skip_if_not_installed("sna")
+  skip_if_not_installed("igraph")
   A <- matrix(runif(16), 4)
   A <- (A + t(A)) / 2
   diag(A) <- 0
