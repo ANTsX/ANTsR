@@ -93,8 +93,23 @@ antsApplyTransformsToPoints <- function(
       whichtoinvert <- seq_along(transformlist) == 1 &
         length(transformlist) > 1 & ismat
     }
+    # accept TRUE/FALSE or 1/0, as the image version does
+    if (length(whichtoinvert) != length(transformlist)) {
+      stop("Transform list and inversion list must be the same length")
+    }
+    if (!(is.logical(whichtoinvert) || is.numeric(whichtoinvert)) ||
+      anyNA(whichtoinvert) || !all(whichtoinvert %in% c(0, 1))) {
+      stop("whichtoinvert must be TRUE/FALSE (or 1/0) for each transform")
+    }
+    whichtoinvert <- as.logical(whichtoinvert)
+    if (any(whichtoinvert & !ismat)) {
+      stop(
+        "Cannot invert transform ", which(whichtoinvert & !ismat)[1],
+        ", because it is not a .mat matrix"
+      )
+    }
     for (i in seq_along(transformlist)) {
-      if (isTRUE(whichtoinvert[i]) && ismat[i]) {
+      if (whichtoinvert[i]) {
         mytx <- list(mytx, "-t", paste0("[", transformlist[i], ",1]"))
       } else {
         mytx <- list(mytx, "-t", transformlist[i])

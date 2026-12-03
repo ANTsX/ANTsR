@@ -194,14 +194,37 @@ antsApplyTransforms <- function(
       }
       if (moving@components > 1 && imagetype %in% c(0, 1)) {
         if (!is.na(compose)) {
-          # moving is not used when composing transforms
+          # moving is not used when composing transforms; it is replaced by
+          # a scalar image, which the native call cannot read as a vector
           moving <- f
+          imagetype <- 0
         } else {
           # the native call cannot read in-memory multi-component images
           # (it crashes for imagetype 0 and fails for imagetype 1), so warp
-          # each channel and merge; like imagetype 1 in ANTs, vectors are
-          # interpolated component-wise and not reoriented
-          warped <- lapply(splitChannels(moving), function(channel) {
+          # each channel and merge
+          channels <- splitChannels(moving)
+          if (imagetype == 1) {
+            if (moving@components != moving@dimension) {
+              stop(
+                "imagetype = 1 needs a vector image with one component per ",
+                "dimension (", moving@dimension, "), not ", moving@components
+              )
+            }
+            # as CorrectImageVectorDirection in ANTs, express the vectors in
+            # the reference image's basis before interpolating them
+            # component-wise: v' = t(D_reference) %*% D_moving %*% v
+            rot <- t(antsGetDirection(f)) %*% antsGetDirection(moving)
+            if (!isTRUE(all.equal(rot, diag(nrow(rot)),
+              tolerance = 1e-5, check.attributes = FALSE
+            ))) {
+              channels <- lapply(seq_len(nrow(rot)), function(i) {
+                Reduce(`+`, lapply(seq_len(ncol(rot)), function(j) {
+                  channels[[j]] * rot[i, j]
+                }))
+              })
+            }
+          }
+          warped <- lapply(channels, function(channel) {
             antsApplyTransforms(
               fixed = f, moving = channel, transformlist = transformlist,
               interpolator = interpolator, imagetype = 0,

@@ -154,3 +154,64 @@ test_that("double moving images keep their values", {
   out <- antsApplyTransforms(makeImage(c(5, 5), 0), d, tx)
   expect_true(all(as.array(out) == 13))
 })
+
+test_that("imagetype = 1 vectors are put in the reference basis, as in ANTs", {
+  ref <- makeImage(c(8, 8), 0)
+  mov <- mergeChannels(list(makeImage(c(8, 8), 1), makeImage(c(8, 8), 0)))
+  # moving axes rotated 90 degrees, with an origin so the grids overlap
+  antsSetDirection(mov, matrix(c(0, 1, -1, 0), 2))
+  antsSetOrigin(mov, c(7, 0))
+  idfile <- tempfile(fileext = ".mat")
+  writeAntsrTransform(createAntsrTransform("AffineTransform", dimension = 2),
+    idfile)
+  td <- tempfile()
+  dir.create(td)
+  mf <- file.path(td, "mov.nii.gz")
+  rf <- file.path(td, "ref.nii.gz")
+  of <- file.path(td, "out.nii.gz")
+  antsImageWrite(mov, mf)
+  antsImageWrite(ref, rf)
+  ANTsRCore::AntsApplyTransforms(c("-d", 2, "-i", mf, "-r", rf, "-o", of,
+    "-t", idfile, "-e", 1, "-z", 1))
+  native <- splitChannels(antsImageRead(of))
+  out <- splitChannels(antsApplyTransforms(ref, mov, idfile, imagetype = 1))
+  expect_equal(as.array(out[[1]])[4, 4], 0)
+  expect_equal(as.array(out[[2]])[4, 4], 1)
+  for (i in 1:2) {
+    expect_equal(as.array(out[[i]]), as.array(native[[i]]), tolerance = 1e-6)
+  }
+  # composing with an in-memory vector moving image works too
+  cfile <- antsApplyTransforms(ref, mov, idfile, imagetype = 1,
+    compose = tempfile())
+  expect_true(file.exists(cfile))
+  # imagetype = 1 needs one component per dimension
+  expect_error(
+    antsApplyTransforms(ref, mergeChannels(list(ref, ref, ref)), idfile,
+      imagetype = 1),
+    "one component per"
+  )
+  unlink(c(td, idfile, cfile), recursive = TRUE)
+})
+
+test_that("antsApplyTransformsToPoints accepts 1/0 for whichtoinvert", {
+  tx <- createAntsrTransform("AffineTransform", dimension = 2,
+    translation = c(2, 0))
+  tf <- tempfile(fileext = ".mat")
+  writeAntsrTransform(tx, tf)
+  pts <- data.frame(x = 10, y = 0)
+  inv <- antsApplyTransformsToPoints(2, pts, tf, whichtoinvert = TRUE)$x
+  fwd <- antsApplyTransformsToPoints(2, pts, tf, whichtoinvert = FALSE)$x
+  expect_equal(inv, 8)
+  expect_equal(fwd, 12)
+  expect_equal(antsApplyTransformsToPoints(2, pts, tf, whichtoinvert = 1)$x,
+    inv)
+  expect_equal(antsApplyTransformsToPoints(2, pts, tf, whichtoinvert = 0)$x,
+    fwd)
+  expect_error(antsApplyTransformsToPoints(2, pts, tf, whichtoinvert = 2),
+    "TRUE/FALSE")
+  expect_error(
+    antsApplyTransformsToPoints(2, pts, tf, whichtoinvert = c(TRUE, FALSE)),
+    "same length"
+  )
+  unlink(tf)
+})
