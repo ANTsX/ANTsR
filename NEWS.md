@@ -9,7 +9,8 @@ are the ones most likely to change your results.
 * BREAKING: `antsApplyTransformsToPoints()` now transforms points; it called
   the image routine and returned its input unchanged. The first `.mat` in a
   list is no longer always inverted: by default only an (affine `.mat`, warp)
-  pair gets `whichtoinvert = c(TRUE, FALSE)`, and asking to invert a warp is
+  pair gets `whichtoinvert = c(TRUE, FALSE)` (two affines saved as `.mat`
+  and `.txt` are both applied forward), and asking to invert a warp is
   an error. New `precision = c("float", "double")` (double is kept for a
   double antsImage of points). It errors when there are fewer coordinate
   columns than `dim` or the native call fails, instead of returning the input.
@@ -100,8 +101,10 @@ are the ones most likely to change your results.
   `extractImagePatches()`).
 * BREAKING: masked `extractImagePatches()` and
   `extractImagePatchCoordinates()` (a number of patches with `maskImage`)
-  centre each patch on its masked voxel (patches were shifted by one voxel)
-  and order the patches with the last index fastest, so with
+  centre each patch on its masked voxel (patches were shifted by one voxel),
+  with the centre `cropImageFromCenterPoint()` uses (the middle voxel, or
+  the lower of the two middle voxels for an even size; odd sizes such as 5
+  and 9 were off-centre, as `round()` rounds half to even), and order the patches with the last index fastest, so with
   `randomize = FALSE` they round-trip through
   `reconstructImageFromPatches(domainImageIsMask = TRUE)` (voxels were put in
   the wrong place). Recompute any stored masked patch coordinates.
@@ -116,11 +119,17 @@ are the ones most likely to change your results.
   them wrongly or failing with a subscript error; e.g. a patch size passed
   as the third argument is taken as `strideLength`. It also works for images
   with a length-one axis (e.g. 1 x 8).
+* BREAKING: `reconstructImageFromPatches()` returns a `float` image (`double`
+  for a double `domainImage`) instead of the domain image's pixel type, so
+  an integer mask no longer truncates the patch values (e.g. to 0). An empty
+  list of patches from an empty mask reconstructs to zeros, as an empty
+  array already did.
 * BREAKING: `cropImageFromCenterPoint()` centres the patch on the point (it
   was shifted by one or more voxels), keeps spacing and direction, and for
   even sizes uses the lower of the two central voxels, as ANTsPy. A centre
   near or outside the image is honoured, not clamped to the edge: the part of
-  the patch outside the image is zero.
+  the patch outside the image is zero. A double image gives a double patch
+  (it was float, losing precision).
 
 ## Segmentation and other
 
@@ -129,14 +138,24 @@ are the ones most likely to change your results.
   GM + proportion * WM is zero are NA with a warning instead of `Inf`, and
   missing GM/WM values stay NA. The corrected image is now `float` (or
   `double`), so integer inputs no longer truncate or wrap corrected values or
-  turn NA into 0.
+  turn NA into 0. Numeric scalar GM/WM fractions are recycled before the
+  low-tissue rule is applied; inputs whose lengths differ (other than 1) are
+  an error.
 * BREAKING: `rfSegmentation()` and `rfSegmentationPredict()` return the label
   values (factor codes 1..K were returned, so labels {0, 1} became {1, 2});
   models with non-numeric classes still return the codes. The output is an
   `unsigned int` image (labels up to 2^32 - 1) rather than the mask's pixel
   type, so labels above 255 are no longer wrapped with an `unsigned char`
   mask; other values use `double`. `rfSegmentationPredict()` returns a
-  regression forest's numeric predictions (they were all NA).
+  regression forest's numeric predictions (they were all NA). With an
+  integer mask, `rfSegmentation()` probability images are no longer
+  truncated to 0/1 (see `matrixToImages()`).
+* BREAKING: `matrixToImages()` returns `float` images (`double` for a double
+  mask) instead of the mask's pixel type, so an integer mask no longer
+  truncates the values. This also affects its callers, e.g.
+  `renormalizeProbabilityImages()` and `matrix2timeseries()`.
+* FIX: `getNeighborhoodInMask()` with a mask of another pixel type than the
+  image (e.g. an `unsigned char` mask) used the wrong voxels.
 * BREAKING: `segmentationRefinement.predict()` labels a voxel background
   unless some label's probability exceeds 0.5 (any non-zero probability kept
   the whole dilated region), so refined segmentations are usually smaller.

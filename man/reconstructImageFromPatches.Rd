@@ -30,7 +30,11 @@ patches are then those from \code{extractImagePatches( image, patchSize,
 "all", strideLength = strideLength, maskImage = domainImage )}.}
 }
 \value{
-an ANTs image.
+an ANTs image with the geometry of \code{domainImage}.  Its pixel
+type is \code{"float"}, or \code{"double"} when \code{domainImage} is
+double, so an integer mask does not truncate the patch values.  An empty
+list of patches (with \code{domainImageIsMask = TRUE}) gives an image of
+zeros.
 }
 \description{
 Reconstruct image from a list of patches.

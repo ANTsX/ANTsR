@@ -63,9 +63,18 @@ partialVolumeCorrection <- function(img, img.gm, img.wm, mask = NULL, proportion
     values.gm <- img.gm[mask > 0]
     values.wm <- img.wm[mask > 0]
   } else if (is.numeric(img)) {
-    values.img <- img
-    values.gm <- img.gm
-    values.wm <- img.wm
+    # recycle scalars (e.g. one GM/WM fraction for every voxel) before the
+    # index sets below are computed
+    lens <- c(length(img), length(img.gm), length(img.wm))
+    n <- max(lens)
+    if (any(lens != 1 & lens != n)) {
+      stop("img, img.gm and img.wm must have the same length (or length 1)")
+    }
+    # (only the scalars, so a matrix input keeps its dimensions)
+    recycle <- function(x) if (length(x) == n) x else rep_len(x, n)
+    values.img <- recycle(img)
+    values.gm <- recycle(img.gm)
+    values.wm <- recycle(img.wm)
   } else {
     stop("Input image must be either antsImage or numeric.")
   }

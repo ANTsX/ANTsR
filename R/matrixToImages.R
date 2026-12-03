@@ -7,6 +7,9 @@
 #' @param mask An \code{antsImage} containing a binary mask.
 #' Rows of the matrix
 #' are unmasked and written as images. The mask defines the output image space.
+#' @return a list of images, one per row of \code{dataMatrix}, of pixel type
+#' \code{"float"} (\code{"double"} for a double mask) whatever the pixel
+#' type of the mask.
 #' @author Cook PA
 #' @seealso \code{\link{imagesToMatrix}, \link{getMask}}
 #' @examples
@@ -32,7 +35,12 @@ matrixToImages <- function(dataMatrix, mask) {
   }
   imagelist <- list()
   for (i in 1:numImages) {
-    img <- antsImageClone(mask)
+    # the mask gives only the geometry: an integer mask would truncate the
+    # values (e.g. probabilities to 0), so use float, or double for a
+    # double mask
+    img <- antsImageClone(
+      mask, if (mask@pixeltype == "double") "double" else "float"
+    )
     img[mask > 0.5] <- dataMatrix[i, ]
     imagelist[[i]] <- img
   }

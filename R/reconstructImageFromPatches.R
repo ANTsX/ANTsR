@@ -14,7 +14,11 @@
 #' patches are then those from \code{extractImagePatches( image, patchSize,
 #' "all", strideLength = strideLength, maskImage = domainImage )}.
 #'
-#' @return an ANTs image.
+#' @return an ANTs image with the geometry of \code{domainImage}.  Its pixel
+#' type is \code{"float"}, or \code{"double"} when \code{domainImage} is
+#' double, so an integer mask does not truncate the patch values.  An empty
+#' list of patches (with \code{domainImageIsMask = TRUE}) gives an image of
+#' zeros.
 #' @author Tustison NJ
 #' @examples
 #'
@@ -41,6 +45,31 @@ reconstructImageFromPatches <- function( patches, domainImage,
     }
 
   isListPatches <- is.list( patches )
+
+  # the domain image (or mask) gives only the geometry: the output is
+  # floating point so the averaged patch values are kept, and double if the
+  # domain image is double
+  outputPixelType <- if( domainImage@pixeltype == "double" ) "double" else "float"
+  # (as.antsImage( reference = ) would take the reference's pixel type)
+  asOutputImage <- function( array, components )
+    {
+    as.antsImage( array, pixeltype = outputPixelType,
+      spacing = antsGetSpacing( domainImage ),
+      origin = antsGetOrigin( domainImage ),
+      direction = antsGetDirection( domainImage ),
+      components = components > 1 )
+    }
+
+  if( isListPatches && length( patches ) == 0 )
+    {
+    # e.g. extractImagePatches() with a mask in which no patch fits; the
+    # patch size is unknown, so there is nothing to check against
+    if( !domainImageIsMask )
+      {
+      stop( "patches is an empty list." )
+      }
+    return( asOutputImage( array( 0, dim = imageSize ), 1 ) )
+    }
 
   patchSize <- c()
   numberOfImageComponents <- 1
@@ -122,16 +151,11 @@ reconstructImageFromPatches <- function( patches, domainImage,
     # drop only the component axis: drop() would also remove a length-one
     # image axis (e.g. a 1 x 8 image)
     dim( imageArray ) <- imageSize
-    reconstructedImage <- as.antsImage( imageArray, reference = domainImage )
+    reconstructedImage <- asOutputImage( imageArray, 1 )
     }
   else
     {
-    reconstructedImage <- as.antsImage( imageArray,
-      pixeltype = domainImage@pixeltype,
-      spacing = antsGetSpacing( domainImage ),
-      origin = antsGetOrigin( domainImage ),
-      direction = antsGetDirection( domainImage ),
-      components = numberOfImageComponents )
+    reconstructedImage <- asOutputImage( imageArray, numberOfImageComponents )
     }
 
   return( reconstructedImage )

@@ -13,6 +13,11 @@ matrixToImages(dataMatrix, mask)
 Rows of the matrix
 are unmasked and written as images. The mask defines the output image space.}
 }
+\value{
+a list of images, one per row of \code{dataMatrix}, of pixel type
+\code{"float"} (\code{"double"} for a double mask) whatever the pixel
+type of the mask.
+}
 \description{
 Unmasks rows of a matrix and writes as images.
 }

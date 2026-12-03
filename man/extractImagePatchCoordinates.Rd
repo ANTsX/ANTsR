@@ -62,7 +62,11 @@ are ordered with the last index varying fastest (as in ANTsPy's
 and \code{reconstructImageFromPatches()}).  Earlier versions ordered them
 with the first index fastest, so callers that stored masked patches
 (\code{randomize = FALSE}) alongside previously computed coordinates or
-patch indices must recompute them.  With \code{randomize = FALSE}, the
+patch indices must recompute them.  The center of a patch is its middle
+voxel, or the lower of the two middle voxels for an even size, as in
+\code{cropImageFromCenterPoint()}.  Earlier versions put it one voxel
+too low for odd sizes such as 5 and 9, so masked patches of those sizes
+change.  With \code{randomize = FALSE}, the
 first \code{maxNumberOfPatches} candidates in this order are returned;
 with \code{randomize = TRUE}, \code{maxNumberOfPatches} are sampled.
 \code{extractImagePatches()} and \code{extractImagePatchCoordinates()}

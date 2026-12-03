@@ -31,7 +31,11 @@
 #' and \code{reconstructImageFromPatches()}).  Earlier versions ordered them
 #' with the first index fastest, so callers that stored masked patches
 #' (\code{randomize = FALSE}) alongside previously computed coordinates or
-#' patch indices must recompute them.  With \code{randomize = FALSE}, the
+#' patch indices must recompute them.  The center of a patch is its middle
+#' voxel, or the lower of the two middle voxels for an even size, as in
+#' \code{cropImageFromCenterPoint()}.  Earlier versions put it one voxel
+#' too low for odd sizes such as 5 and 9, so masked patches of those sizes
+#' change.  With \code{randomize = FALSE}, the
 #' first \code{maxNumberOfPatches} candidates in this order are returned;
 #' with \code{randomize = TRUE}, \code{maxNumberOfPatches} are sampled.
 #' \code{extractImagePatches()} and \code{extractImagePatchCoordinates()}
@@ -91,12 +95,8 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
 
   patchList <- list()
   patchArray <- array( data = NA )
-  # 1-based index of the patch center within a patch (as in
-  # reconstructImageFromPatches() and ANTsPy's 0-based
-  # round( 0.5 * patchSize ) - 1); offset from the patch corner is
-  # midPatchIndex - 1.
-  midPatchIndex <- pmax( round( patchSize / 2 ), 1 )
-  midPatchOffset <- midPatchIndex - 1
+  # offset of the patch center from the patch corner
+  midPatchOffset <- .patchCenterOffset( patchSize )
 
   if( tolower( maxNumberOfPatches ) == 'all' )
     {
@@ -115,7 +115,7 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
       maskArray[which( maskArray != 0 )] <- 1
 
       # The way we constrain patch selection using a mask is by assuming that
-      # each patch must have a masked voxel at its midPatchIndex.
+      # each patch must have a masked voxel at its center (midPatchOffset from the corner).
 
       maskIndices <- which( maskArray != 0, arr.ind = TRUE )
       # which() lists the first index fastest; order the patches with the
@@ -142,7 +142,7 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
         }
 
       # After pruning the mask indices, which were originally defined in terms of the
-      # midPatchIndex, we subtract the midPatchIndex so that it's now defined at the
+      # patch center, we subtract midPatchOffset so that it's now defined at the
       # corner for patch selection.
 
       for( d in seq_len( dimensionality ) )
@@ -274,7 +274,11 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
 #' and \code{reconstructImageFromPatches()}).  Earlier versions ordered them
 #' with the first index fastest, so callers that stored masked patches
 #' (\code{randomize = FALSE}) alongside previously computed coordinates or
-#' patch indices must recompute them.  With \code{randomize = FALSE}, the
+#' patch indices must recompute them.  The center of a patch is its middle
+#' voxel, or the lower of the two middle voxels for an even size, as in
+#' \code{cropImageFromCenterPoint()}.  Earlier versions put it one voxel
+#' too low for odd sizes such as 5 and 9, so masked patches of those sizes
+#' change.  With \code{randomize = FALSE}, the
 #' first \code{maxNumberOfPatches} candidates in this order are returned;
 #' with \code{randomize = TRUE}, \code{maxNumberOfPatches} are sampled.
 #' \code{extractImagePatches()} and \code{extractImagePatchCoordinates()}
@@ -338,12 +342,8 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
     }
 
   patchList <- list()
-  # 1-based index of the patch center within a patch (as in
-  # reconstructImageFromPatches() and ANTsPy's 0-based
-  # round( 0.5 * patchSize ) - 1); offset from the patch corner is
-  # midPatchIndex - 1.
-  midPatchIndex <- pmax( round( patchSize / 2 ), 1 )
-  midPatchOffset <- midPatchIndex - 1
+  # offset of the patch center from the patch corner
+  midPatchOffset <- .patchCenterOffset( patchSize )
 
   numberOfExtractedPatches <- maxNumberOfPatches
 
@@ -365,7 +365,7 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
       maskArray[which( maskArray != 0 )] <- 1
 
       # The way we constrain patch selection using a mask is by assuming that
-      # each patch must have a masked voxel at its midPatchIndex.
+      # each patch must have a masked voxel at its center (midPatchOffset from the corner).
 
       maskIndices <- which( maskArray != 0, arr.ind = TRUE )
       # which() lists the first index fastest; order the patches with the
@@ -392,7 +392,7 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
         }
 
       # After pruning the mask indices, which were originally defined in terms of the
-      # midPatchIndex, we subtract the midPatchIndex so that it's now defined at the
+      # patch center, we subtract midPatchOffset so that it's now defined at the
       # corner for patch selection.
 
       for( d in seq_len( dimensionality ) )
@@ -429,6 +429,16 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
 }
 
 
+# Offset of the center voxel of a patch from its (1-based) corner, as in
+# cropImageFromCenterPoint(): the middle voxel for odd sizes and the lower of
+# the two middle voxels for even sizes.  (round( patchSize / 2 ) - 1, as used
+# before, rounds half to even and put e.g. the center of a 5-wide patch at
+# its 2nd voxel.)
+.patchCenterOffset <- function( patchSize )
+{
+  ( patchSize - 1 ) %/% 2
+}
+
 # Corners (1-based, one row per patch) of the patches on the strideLength
 # grid, ordered with the last index varying fastest. With maskArray, only the
 # patches whose center voxel is non-zero are kept. extractImagePatches(),
@@ -462,7 +472,7 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
       {
       stop( "The mask and the image must have the same dimensions." )
       }
-    midPatchOffset <- pmax( round( patchSize / 2 ), 1 ) - 1
+    midPatchOffset <- .patchCenterOffset( patchSize )
     centres <- corners + rep( midPatchOffset, each = nrow( corners ) )
     corners <- corners[maskArray[centres] != 0, , drop = FALSE]
     }
