@@ -25,8 +25,12 @@ splitNDImageToList <- function(img) {
   # put matrix to a list
   newimgs <- list()
   if (img@components > 1) {
+    # split each channel once (through the scalar path below) and merge the
+    # channels of each slice: slicing the multichannel image frame by frame
+    # split all of its channels again for every frame
+    perChannel <- lapply(splitChannels(img), splitNDImageToList)
     for (z in 1:mydimv[mydim]) {
-      newimgs[[z]] <- extractSlice(img, z, mydim)
+      newimgs[[z]] <- mergeChannels(lapply(perChannel, `[[`, z))
     }
   } else {
     # the float copy for the native slicer, and for double and unsigned int
@@ -77,6 +81,13 @@ mergeListToNDImage <- function(img, imgList) {
   mydim <- img@dimension
   if (img@dimension < 3) {
     stop("Input image dimensionality needs to be 3 or greater")
+  }
+  if (imgList[[1]]@components > 1) {
+    # assemble each channel, then merge the channels: the array below holds
+    # scalar slices only (multichannel slices gave a replacement-length error)
+    channels <- lapply(imgList, splitChannels)
+    return(mergeChannels(lapply(seq_len(imgList[[1]]@components),
+      function(k) mergeListToNDImage(img, lapply(channels, `[[`, k)))))
   }
 
   iarr <- array(data = NA, dim = mydimv)

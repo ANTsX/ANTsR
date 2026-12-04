@@ -157,6 +157,11 @@ jointLabelFusion <- function(
       anyLabel <- anyLabel | (labelList[[n]] != 0)
     }
     maxLab <- max(inlabs)
+    if (maxLabelPlusOne && maxLab + 1 > 2^32 - 1) {
+      stop("maxLabelPlusOne needs a label for the background above every ",
+        "label, but the largest label, ", format(maxLab, scientific = FALSE),
+        ", is the largest unsigned int label.")
+    }
     if (maxLabelPlusOne) {
       # work on copies in the label type used below: assigning into the
       # caller's images changed them in place, and maxLab + 1 = 256 would
@@ -245,8 +250,12 @@ jointLabelFusion <- function(
   segmentation_numbers <- rep(NA, length(probsout))
   for (i in 1:length(probsout)) {
     temp <- unlist(strsplit(probsout[i], "prob"))
-    segnum <- tools::file_path_sans_ext(temp[length(temp)], TRUE)
-    segmentation_numbers[i] <- as.integer(segnum)
+    segnum <- as.numeric(tools::file_path_sans_ext(temp[length(temp)], TRUE))
+    # ANTs writes the (unsigned int) label as a signed int, so labels above
+    # 2^31 - 1 appear negative (2147483648 as -2147483648); as.integer()
+    # also gave NA for them
+    if (!is.na(segnum) && segnum < 0) segnum <- segnum + 2^32
+    segmentation_numbers[i] <- segnum
   }
 
   probimgs <- imageFileNames2ImageList(probsout)

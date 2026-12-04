@@ -992,3 +992,52 @@ test_that("extractSlice slices multichannel images channel by channel", {
   expect_length(split, 5)
   expect_equal(as.array(splitChannels(split[[2]])[[2]]), as.array(ch[[2]]))
 })
+
+test_that("multichannel images split and merge back", {
+  for (size in list(c(3, 4, 5), c(3, 4, 2, 5))) {
+    n <- prod(size)
+    a <- makeImage(size, 16777216 + as.numeric(1:n), pixeltype = "double")
+    b <- makeImage(size, as.numeric(1:n) / 7)
+    img <- mergeChannels(list(a, b))
+    antsSetSpacing(img, seq_along(size) + 1)
+    split <- splitNDImageToList(img)
+    expect_length(split, size[length(size)])
+    expect_equal(split[[2]]@components, 2L)
+    expect_equal(antsGetSpacing(split[[2]]), (seq_along(size) + 1)[-length(size)])
+    # this gave a replacement-length error
+    merged <- mergeListToNDImage(img, split)
+    expect_equal(merged@components, 2L)
+    expect_equal(dim(merged), size)
+    expect_equal(antsGetSpacing(merged), seq_along(size) + 1)
+    expect_equal(as.array(merged), as.array(img), tolerance = 1e-6)
+    expect_equal(as.array(splitChannels(merged)[[1]]), as.array(a))
+  }
+})
+
+test_that("jointLabelFusion handles unsigned labels above 2^31 - 1", {
+  set.seed(1)
+  seg <- matrix(0, 12, 12)
+  seg[3:6, 3:9] <- 2
+  seg[8:10, 3:9] <- 2147483648
+  int <- as.antsImage((seg > 0) + (seg > 2) + matrix(rnorm(144, sd = 0.05), 12, 12))
+  mask <- as.antsImage(matrix(1, 12, 12))
+  run <- function(s, ...) {
+    labs <- list(as.antsImage(s, pixeltype = "unsigned int"),
+      as.antsImage(s, pixeltype = "unsigned int"))
+    suppressMessages(jointLabelFusion(int, mask, list(int, int), rad = 1,
+      labelList = labs, rSearch = 1, usecor = TRUE, ...))
+  }
+  # ANTs names the probability file prob-2147483648
+  out <- run(seg)
+  expect_setequal(out$segmentationNumbers, c(2, 2147483648))
+  expect_equal(as.array(out$segmentation), seg)
+  # a synthetic background class of 2147483648 is recognized
+  seg2 <- seg
+  seg2[seg2 == 2147483648] <- 2147483647
+  out <- run(seg2, maxLabelPlusOne = TRUE)
+  expect_equal(sort(unique(c(as.array(out$segmentation)))), c(0, 2, 2147483647))
+  # no background label fits above the largest unsigned int
+  seg3 <- seg
+  seg3[seg3 == 2147483648] <- 2^32 - 1
+  expect_error(run(seg3, maxLabelPlusOne = TRUE), "largest unsigned int")
+})
