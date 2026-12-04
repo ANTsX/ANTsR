@@ -28,6 +28,17 @@ composeDisplacementFields <- function(
   # antsApplyTransforms gives for the order (warping, displacement); checked
   # in test-composeDisplacementFields.R.  The fields are passed as objects,
   # so antsApplyTransforms writes (and removes) the temporary files.
+  # compute in double when either field is double: antsApplyTransforms
+  # takes its precision from the reference image (displacementField) alone
+  pixeltype <- if (.int_useDoublePrecision(displacementField, warpingField)) {
+    "double"
+  } else {
+    "float"
+  }
+  if (pixeltype == "double") {
+    displacementField <- antsImageClone(displacementField, "double")
+    warpingField <- antsImageClone(warpingField, "double")
+  }
   composed <- antsApplyTransforms(
     fixed = displacementField,
     moving = displacementField,
@@ -39,5 +50,15 @@ composeDisplacementFields <- function(
     stop("Displacement field composition failed.")
   }
   on.exit(unlink(composed), add = TRUE)
-  antsImageRead(composed)
+  # the composed field is written as NIfTI, which stores the origin, spacing
+  # and direction as floats (an origin of 1000.12345 became 1000.1234741,
+  # off the grid at spacing 0.01), and antsImageRead() reads it as float
+  # (a double displacement of 1 + 2^-35 became 1). The result is on the
+  # grid of displacementField, so read it in the precision it was computed
+  # in and give it that grid exactly.
+  out <- antsImageRead(composed, pixeltype = pixeltype)
+  antsSetSpacing(out, antsGetSpacing(displacementField))
+  antsSetOrigin(out, antsGetOrigin(displacementField))
+  antsSetDirection(out, antsGetDirection(displacementField))
+  out
 }

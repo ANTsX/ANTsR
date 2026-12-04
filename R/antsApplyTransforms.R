@@ -255,6 +255,26 @@ antsApplyTransforms <- function(
       f <- if (f@pixeltype != computeType) antsImageClone(f, computeType) else f
       m <- if (moving@pixeltype != computeType) antsImageClone(moving, computeType) else moving
       warpedmovout <- antsImageClone(m)
+      movingArg <- m
+      outputArg <- warpedmovout
+      tensorOut <- NULL
+      if (moving@components > 1 && imagetype == 2 && is.na(compose)) {
+        # the native code reads an in-memory multi-component image as a
+        # scalar one, and a tensor image crashed R. It reads tensor files
+        # correctly, so pass the tensor and the result through files (NRRD
+        # keeps the header in double precision).
+        nTensor <- moving@dimension * (moving@dimension + 1) / 2
+        if (moving@components != nTensor) {
+          stop("imagetype = 2 needs a tensor image with ", nTensor,
+            " components (the upper triangle, xx, xy, xz, yy, yz, zz in 3-D), ",
+            "not ", moving@components, ".")
+        }
+        movingArg <- tempfile(fileext = ".nrrd")
+        tensorOut <- tempfile(fileext = ".nrrd")
+        on.exit(unlink(c(movingArg, tensorOut)), add = TRUE)
+        antsImageWrite(m, movingArg)
+        outputArg <- tensorOut
+      }
       if ((moving@dimension == 4) & (fixed@dimension == 3) &
         (imagetype == 0)) {
         stop("Set imagetype 3 to transform time series images.")
@@ -300,7 +320,7 @@ antsApplyTransforms <- function(
       # code, as for filenames and in resampleImageToTarget()
       if (is.na(compose)) {
         args <- list(
-          d = fixed@dimension, i = m, o = warpedmovout, r = f,
+          d = fixed@dimension, i = movingArg, o = outputArg, r = f,
           n = interpolator, unlist(mytx), ...
         )
       }
@@ -335,6 +355,11 @@ antsApplyTransforms <- function(
           "see the ANTs message above.")
       }
 
+      if (!is.null(tensorOut)) {
+        # a tensor keeps its floating type: cloning it to an integer
+        # reference type would truncate its components
+        return(antsImageRead(tensorOut, pixeltype = computeType))
+      }
       if (is.na(compose)) {
         return(antsImageClone(warpedmovout, inpixeltype))
       }
@@ -406,7 +431,10 @@ antsApplyTransforms <- function(
           "displacement field (", tx@dimension, " components expected, found ",
           tx@components, ")")
       }
-      tfile <- tempfile(fileext = ".nii.gz")
+      # NRRD keeps the origin, spacing and direction in double precision:
+      # NIfTI stores them as floats, so an origin of 1000.12345 was read
+      # back as 1000.1234741
+      tfile <- tempfile(fileext = ".nrrd")
       # register the path before writing so a writer that leaves a partial
       # file behind and then errors is still cleaned up
       tempfiles <<- c(tempfiles, tfile)

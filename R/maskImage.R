@@ -12,8 +12,8 @@
 #' @param binarize If \code{FALSE} (the default), voxels inside the mask keep
 #' their value from \code{img.in} and voxels outside it are set to 0. If
 #' \code{TRUE}, the output is 1 where \code{img.in} is non-zero and inside the
-#' mask (the intersection of the two), and 0 elsewhere. This is the same as in
-#' ANTsPy.
+#' mask (the intersection of the two), and 0 elsewhere (also where
+#' \code{img.in} is \code{NA}). This is the same as in ANTsPy.
 #' @return An antsImage the same size as \code{img.in}.
 #' @author Kandel BM and Avants B.
 #' @examples
@@ -42,8 +42,16 @@ maskImage <- function(img.in, img.mask, level = 1, binarize = FALSE) {
   }
   img.out <- antsImageClone(img.in)
   img.out[inmask == 0] <- 0
-  if (binarize) {
+  if (binarize && img.out@components > 1) {
     img.out[img.out != 0] <- 1
+  } else if (binarize) {
+    # a missing (NA) value is not known to be non-zero, so it is 0: the
+    # comparison img.out != 0 is true for NA, which made it foreground
+    values <- as.array(img.out)
+    img.out <- as.antsImage(
+      array(as.numeric(!is.na(values) & values != 0), dim = dim(values)),
+      reference = img.out
+    )
   }
   img.out
 }

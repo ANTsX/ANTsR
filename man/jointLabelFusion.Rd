@@ -23,7 +23,7 @@ jointLabelFusion(
 \arguments{
 \item{targetI}{antsImage to be approximated}
 
-\item{targetIMask}{mask with value 1}
+\item{targetIMask}{mask: its non-zero voxels (e.g. 1 or 255) are inside it}
 
 \item{atlasList}{list containing antsImages with intensity images}
 

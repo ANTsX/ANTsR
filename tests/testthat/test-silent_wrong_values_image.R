@@ -1414,3 +1414,100 @@ test_that("multichannel crop and decrop work channel by channel", {
   expect_equal(sum(as.array(back[[1]])[-(2:3), ]), 0)
   expect_error(decropImage(cropped, mergeChannels(list(a, a, a))), "channel")
 })
+
+test_that("cropIndices reads the right voxels on a fine grid far from 0", {
+  img <- makeImage(c(4, 4), 1:16)
+  for (type in c("float", "double", "unsigned int")) {
+    x <- antsImageClone(img, type)
+    antsSetOrigin(x, c(2^20, 0))
+    antsSetSpacing(x, c(2^-33, 1))
+    cropped <- cropIndices(x, c(2, 1), c(3, 4))
+    expect_equal(as.array(cropped), as.array(img)[2:3, ], info = type)
+  }
+})
+
+test_that("maskImage(binarize = TRUE) leaves missing values out", {
+  img <- as.antsImage(matrix(c(NA, 1, 0, -1), 2, 2))
+  mask <- as.antsImage(matrix(1, 2, 2))
+  out <- maskImage(img, mask, binarize = TRUE)
+  expect_equal(c(as.array(out)), c(0, 1, 0, 1))
+})
+
+test_that("composeDisplacementFields keeps the grid and double values", {
+  mk <- function(v) {
+    as.antsImage(array(v, c(2, 6, 6)), components = TRUE,
+      pixeltype = "double", origin = c(1000.12345, 0), spacing = c(0.01, 0.01))
+  }
+  d <- mk(1 + 2^-35)
+  u <- composeDisplacementFields(d, mk(0))
+  expect_identical(antsGetOrigin(u), antsGetOrigin(d))
+  expect_identical(antsGetSpacing(u), antsGetSpacing(d))
+  expect_true(ANTsR:::.int_onGrid(d, u))
+  expect_identical(u@pixeltype, "double")
+  expect_identical(as.array(u)[, 3, 3], c(1 + 2^-35, 1 + 2^-35))
+})
+
+test_that("antsApplyTransforms warps an in-memory tensor image", {
+  skip_on_cran()
+  # run in a subprocess: before the fix the native call crashed R
+  script <- tempfile(fileext = ".R")
+  on.exit(unlink(script))
+  writeLines(c(
+    "suppressMessages(library(ANTsR))",
+    "tens <- as.antsImage(array(c(2, 0, 0, 2, 0, 2), c(6, 5, 5, 5)), components = TRUE)",
+    "ref <- splitChannels(tens)[[1]]",
+    "tx <- createAntsrTransform('AffineTransform', dimension = 3)",
+    "out <- suppressMessages(antsApplyTransforms(ref, tens, list(tx), imagetype = 2))",
+    "cat('RESULT', out@components, as.array(out)[, 3, 3, 3], '\\n')"
+  ), script)
+  res <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
+    script, stdout = TRUE, stderr = TRUE))
+  line <- grep("^RESULT", res, value = TRUE)
+  expect_length(line, 1)
+  expect_equal(scan(text = sub("RESULT", "", line), quiet = TRUE),
+    c(6, 2, 0, 0, 2, 0, 2))
+})
+
+test_that("jointLabelFusion gives the labels for a mask with 255 foreground", {
+  set.seed(1)
+  seg <- matrix(0, 12, 12)
+  seg[4:9, 4:9] <- 3
+  int <- as.antsImage(seg / 3 + matrix(rnorm(144, sd = 0.05), 12, 12))
+  atlases <- list(antsImageClone(int), antsImageClone(int))
+  labels <- list(as.antsImage(seg), as.antsImage(seg))
+  for (fg in c(1, 255)) {
+    for (plusOne in c(FALSE, TRUE)) {
+      mask <- as.antsImage(matrix(fg, 12, 12), pixeltype = "unsigned char")
+      # the labels were read where the mask is 1: none for a 255 mask
+      # (max() of nothing warned)
+      expect_no_warning(out <- suppressMessages(jointLabelFusion(int, mask,
+        atlases, rad = 1, labelList = labels, rSearch = 1, usecor = TRUE,
+        maxLabelPlusOne = plusOne)))
+      expect_equal(sort(unique(c(as.array(out$segmentation)))), c(0, 3),
+        info = paste(fg, plusOne))
+    }
+  }
+})
+
+test_that("cropImage: default mask for multichannel, label grid, exact padding", {
+  a <- makeImage(c(6, 6), 0)
+  a[2:4, 3:5] <- 5
+  img <- mergeChannels(list(a, a * 2))
+  cropped <- cropImage(img)
+  expect_equal(cropped@components, 2)
+  expect_equal(dim(cropped), c(3, 3))
+  # a label image on another grid selected the neighboring voxels
+  lab <- antsImageClone(a)
+  lab[lab != 0] <- 1
+  antsSetOrigin(lab, c(1, 0))
+  expect_error(cropImage(a, lab, 1), "grid")
+  expect_error(cropImage(a, makeImage(c(5, 6), 1), 1), "dimensions")
+  # padding keeps unsigned int values above 2^24
+  x <- as.antsImage(matrix(16777217, 3, 3), pixeltype = "unsigned int")
+  padded <- padOrCropImageToSize(x, c(5, 5))
+  expect_identical(padded@pixeltype, "unsigned int")
+  expect_equal(as.array(padded)[2:4, 2:4], matrix(16777217, 3, 3))
+  expect_equal(sum(as.array(padded) != 0), 9)
+  expect_equal(antsGetOrigin(padded),
+    antsGetOrigin(iMath(antsImageClone(x, "float"), "PadImage", 1)))
+})

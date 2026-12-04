@@ -531,7 +531,14 @@ plot.antsImage <- function(
       biglab <- matrix(0, nrow = slicerow * winrows, ncol = (slicecol * wincols))
       if (exists("plotimask", inherits = FALSE)) { # the label image
         if (doCropping) {
-          fimg <- cropImage(y[[ind]], plotimask)
+          # the overlay is drawn voxel for voxel with x, so crop it at the
+          # same voxels: give the mask the overlay's header (cropImage()
+          # rejects a mask on another grid)
+          overlayMask <- plotimask
+          if (identical(dim(y[[ind]]), dim(plotimask))) {
+            overlayMask <- antsCopyImageInfo(y[[ind]], antsImageClone(plotimask))
+          }
+          fimg <- cropImage(y[[ind]], overlayMask)
           labimg <- as.array(fimg)
         } else {
           labimg <- as.array(y[[ind]])

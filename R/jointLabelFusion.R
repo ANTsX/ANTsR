@@ -12,7 +12,7 @@
 #' on a macbook pro from 2015, 8 cores improves speed by about 4x.
 #'
 #' @param targetI antsImage to be approximated
-#' @param targetIMask mask with value 1
+#' @param targetIMask mask: its non-zero voxels (e.g. 1 or 255) are inside it
 #' @param atlasList list containing antsImages with intensity images
 #' @param beta weight sharpness, default to 2
 #' @param rad neighborhood radius, default to 2
@@ -132,8 +132,17 @@ jointLabelFusion <- function(
     )
   }
   targetI <- check_ants(targetI)
-  # clone so that noZeroes does not modify the caller's mask in place
-  targetIMask <- antsImageClone(check_ants(targetIMask))
+  # a 0/1 copy of the mask (so that noZeroes does not modify the caller's
+  # mask in place): the labels are read where the mask is 1 and the
+  # segmentation is multiplied by it, so a mask with 255 for foreground
+  # found no labels and turned label 3 into 765. Non-zero is foreground.
+  targetIMask <- check_ants(targetIMask)
+  maskValues <- as.array(targetIMask)
+  targetIMask <- as.antsImage(
+    array(as.numeric(!is.na(maskValues) & maskValues != 0), dim = dim(maskValues)),
+    pixeltype = "float", spacing = antsGetSpacing(targetIMask),
+    origin = antsGetOrigin(targetIMask), direction = antsGetDirection(targetIMask)
+  )
   if (length(atlasList) < 2) {
     stop("jointLabelFusion requires at least 2 atlases.")
   }
@@ -396,7 +405,11 @@ localJointLabelFusion <- function(
   if (max(myregion) == 0) stop(paste("Target Mask is empty in maskImage call in localJointLabelFusion"))
   myregionb <- thresholdImage(myregion, 1, Inf)
   myregionAroundRegion <- iMath(myregionb, "MD", submaskDilation)
-  if (!missing(targetMask)) myregionAroundRegion <- myregionAroundRegion * targetMask
+  # non-zero is inside targetMask: multiplying by a 255 mask made the region
+  # 255, so the crops below (at label 1) found nothing
+  if (!missing(targetMask)) {
+    myregionAroundRegion <- myregionAroundRegion * (check_ants(targetMask) != 0)
+  }
   croppedImage <- cropImage(targetI, myregionAroundRegion)
   croppedMask <- cropImage(myregionAroundRegion, myregionAroundRegion)
   croppedRegion <- cropImage(myregion, myregionAroundRegion)

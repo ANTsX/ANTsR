@@ -108,7 +108,21 @@ padOrCropImageToSize <- function( image, size )
   if( any( delta < 0 ) )
     {
     padSize <- ceiling( 0.5 * abs( min( delta ) ) )
-    image <- iMath( image, "PadImage", padSize )
+    padded <- iMath( image, "PadImage", padSize )
+    # iMath pads in float, which rounds values above 2^24 (unsigned 16777217
+    # became 16777216): for double and unsigned int images keep the padded
+    # geometry and put the exact values in its middle
+    if( identical( .int_floatingPixelType( image ), "double" ) &&
+      image@components == 1 )
+      {
+      values <- array( 0, dim = dim( padded ) )
+      index <- lapply( imageSize, function( n ) padSize + seq_len( n ) )
+      values <- do.call( `[<-`, c( list( values ), index,
+        list( value = as.array( image ) ) ) )
+      padded <- antsImageClone( as.antsImage( values,
+        reference = antsImageClone( padded, "double" ) ), image@pixeltype )
+      }
+    image <- padded
     }
   croppedImage <- cropImageCenter( image, size )
   return( croppedImage )

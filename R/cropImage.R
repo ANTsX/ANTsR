@@ -3,8 +3,10 @@
 #' uses a label image to crop a smaller image from within a larger image
 #'
 #' @param image antsImage to crop
-#' @param labelImage antsImage with label values.
-#'  If not supplied, estimated from data.
+#' @param labelImage antsImage with label values, on the grid of
+#'  \code{image} (same dimensions, spacing, origin and direction).
+#'  If not supplied, estimated from data (from the first channel of a
+#'  multichannel image).
 #' @param label the label value to use
 #' @return subimage
 #' @author Brian B. Avants, Nicholas J. Tustison
@@ -20,11 +22,29 @@ cropImage <- function(image, labelImage, label = 1) {
   image <- check_ants(image)
 
   if (missing(labelImage)) {
-    labelImage <- getMask(image)
+    # getMask() needs a scalar image: use the first channel of a
+    # multichannel one
+    labelImage <- getMask(if (image@components > 1) {
+      splitChannels(image)[[1]]
+    } else {
+      image
+    })
   }
   labelImage <- check_ants(labelImage)
   if (labelImage@components > 1) {
     stop("labelImage must have one channel.")
+  }
+  # the label's voxel indices are used in image, so the label image must be
+  # on image's grid: a shifted label image selected the neighboring voxels
+  if (!identical(as.integer(dim(labelImage)), as.integer(dim(image)))) {
+    stop("labelImage has dimensions ", paste(dim(labelImage), collapse = " x "),
+      " but image has ", paste(dim(image), collapse = " x "),
+      "; they must be the same.")
+  }
+  if (!.int_onGrid(image, labelImage)) {
+    stop("labelImage is not on the image's grid: its spacing, origin and ",
+      "direction must match the image's. Resample it first, e.g. with ",
+      "resampleImageToTarget(labelImage, image, \"nearestNeighbor\").")
   }
   # the native code works in float, which rounds image values and labels
   # above 2^24 (16777217 became 16777216, and the label 16777217 was not
@@ -112,13 +132,16 @@ cropIndices <- function(image, lowerind, upperind) {
   outimg <- ANTsRCore::CropImage(floatImage, floatImage, 1, 2,
     lowerind, upperind)
   if (identical(.int_floatingPixelType(image), "double")) {
-    # take the region the native code cropped (its first voxel and size),
-    # not lowerind:upperind: it truncates fractional bounds, so 2.75 to 3.25
-    # is voxels 2 and 3, where 2.75:3.25 is one value
-    start <- .int_roundHalfUp(antsTransformPhysicalPointToIndex(image,
-      antsGetOrigin(outimg)))
-    index <- lapply(seq_along(start), function(d)
-      start[d] - 1 + seq_len(dim(outimg)[d]))
+    # the region the native code crops: it truncates each bound (so 2.75 to
+    # 3.25 is voxels 2 and 3, where 2.75:3.25 is one value) and swaps bounds
+    # given in decreasing order. These are computed from the bounds, not
+    # from the cropped image's origin: mapping the origin back to an index
+    # lost a voxel with an origin of 2^20 and a spacing of 2^-33.
+    lower <- trunc(lowerind - 1) + 1
+    upper <- trunc(upperind - 1) + 1
+    index <- lapply(seq_along(lower), function(d)
+      seq(min(lower[d], upper[d]), max(lower[d], upper[d])))
+    stopifnot(identical(lengths(index), as.integer(dim(outimg))))
     values <- do.call(`[`, c(list(as.array(image)), index, drop = FALSE))
     outimg <- as.antsImage(values, reference = antsImageClone(outimg, "double"))
   }
