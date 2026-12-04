@@ -18,7 +18,10 @@ getNeighborhoodInMask(
 \item{image}{image object of S4 class \code{antsImage} to get values from.}
 
 \item{mask}{image object of S4 class \code{antsImage} indicating which voxels to
-examine. Each voxel > 0 will be used as the center of a neighborhood}
+examine. Each voxel > 0 will be used as the center of a neighborhood.
+It must be on the grid of \code{image} (same dimensions, spacing, origin
+and direction). A numeric or logical array with the dimensions of
+\code{image} is also accepted and read in the image's voxel space.}
 
 \item{radius}{array of values for neighborhood radius (in voxels)}
 

@@ -57,9 +57,9 @@ test_that("antsApplyTransforms composes transforms into a field", {
   expect_equal(dim(field), dim(fx$fixed))
   unlink(out)
   # a transform given as an antsImage is written to a temporary file
-  expect_warning(
-    w <- antsApplyTransforms(fx$fixed, fx$moving, antsImageRead(fx$syn$fwdtransforms[1])),
-    "creating a temporary file"
+  # internally (and removed afterwards), without a warning
+  expect_silent(
+    w <- antsApplyTransforms(fx$fixed, fx$moving, antsImageRead(fx$syn$fwdtransforms[1]))
   )
   expect_equal(dim(w), dim(fx$fixed))
 })
@@ -84,9 +84,9 @@ test_that("antsApplyTransforms validates input", {
   on.exit(unlink(tx3))
   writeAntsrTransform(createAntsrTransform(dimension = 3), tx3)
   expect_error(antsApplyTransforms(img3, img4, tx3), "imagetype 3")
-  expect_warning(
-    expect_error(antsApplyTransforms(fx$fixed, fx$moving, 1)),
-    "not a character vector"
+  expect_error(
+    antsApplyTransforms(fx$fixed, fx$moving, 1),
+    "must be a character vector of filenames"
   )
 })
 
@@ -143,6 +143,37 @@ test_that("antsApplyTransformsToPoints translates coordinates", {
   outi <- as.matrix(antsApplyTransformsToPoints(2, pts, txf, whichtoinvert = TRUE))
   expect_equal(unname(outi), matrix(c(-1, 4, 3, 10), ncol = 2, byrow = TRUE),
                tolerance = 1e-4)
+})
+
+test_that("antsApplyTransformsToPoints honours whichtoinvert for a list", {
+  mk <- function(dx, dir = tempdir(), name = basename(tempfile())) {
+    f <- file.path(dir, paste0(name, ".mat"))
+    writeAntsrTransform(createAntsrTransform(
+      type = "AffineTransform", dimension = 2, translation = c(dx, 0)), f)
+    f
+  }
+  a <- mk(2)
+  b <- mk(3)
+  on.exit(unlink(c(a, b)))
+  pts <- data.frame(x = 10, y = 0)
+  mx <- function(...) antsApplyTransformsToPoints(2, pts, c(a, b), ...)$x
+  expect_equal(mx(whichtoinvert = c(FALSE, FALSE)), 15, tolerance = 1e-4)
+  expect_equal(mx(whichtoinvert = c(TRUE, FALSE)), 11, tolerance = 1e-4)
+  expect_equal(mx(whichtoinvert = c(FALSE, TRUE)), 9, tolerance = 1e-4)
+  expect_equal(mx(whichtoinvert = c(TRUE, TRUE)), 5, tolerance = 1e-4)
+  # default (NA): two affines are applied forward; only a (.mat,
+  # displacement field) pair inverts the .mat
+  expect_equal(mx(), 15, tolerance = 1e-4)
+
+  # ".mat" must be the extension, not just anywhere in the name
+  d <- tempfile("xmat")
+  dir.create(d)
+  on.exit(unlink(d, recursive = TRUE), add = TRUE)
+  w <- file.path(d, "xmat.nii.gz")
+  antsImageWrite(mergeChannels(list(makeImage(c(4, 4), 0),
+                                    makeImage(c(4, 4), 0))), w)
+  out <- antsApplyTransformsToPoints(2, pts, c(w, b))
+  expect_equal(out$x, 13, tolerance = 1e-4)
 })
 
 test_that("createWarpedGrid draws grids in 2D and 3D and warps them", {
@@ -419,7 +450,7 @@ test_that("labelImageRegistration assembles deformable stages", {
                           movingIntensityImages = lp$moving,
                           typeOfDeformableTransform = spec, verbose = TRUE)
   expect_equal(a[which(a == "--transform") + 1], "SyN[0.3,3,0]")
-  expect_true("5x2" %in% a)
+  expect_true("[5x2,1e-6,10]" %in% a)
   expect_true("1x0vox" %in% a)
   expect_equal(a[which(a == "-v") + 1], "1")
 })

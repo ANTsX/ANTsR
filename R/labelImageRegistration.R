@@ -105,7 +105,7 @@ labelImageRegistration <- function( fixedLabelImages, movingLabelImages,
     }
     
   labelImageWeights <- labelImageWeighting
-  if( is.numeric( labelImageWeighting ) && ! is.vector( labelImageWeighting ) )
+  if( is.numeric( labelImageWeighting ) && length( labelImageWeighting ) == 1 )
     {
     labelImageWeights <- rep( labelImageWeighting, length( fixedLabelImages ) ) 
     } else {
@@ -235,9 +235,11 @@ labelImageRegistration <- function( fixedLabelImages, movingLabelImages,
           {
           message( paste0( "  Finding centers of mass for image pair ", i, ", label ", label ) )
           }
-        fixedSingleLabelImage <- thresholdImage( fixedLabelImages[[i]], label, label, 1, 0 )  
+        # exact comparison: thresholdImage() works in float, which merged
+        # labels above 2^24 (e.g. 16777216 and 16777217)
+        fixedSingleLabelImage <- .int_singleLabelImage( fixedLabelImages[[i]], label )
         fixedCentersOfMass[count,] <- getCenterOfMass( fixedSingleLabelImage )
-        movingSingleLabelImage <- thresholdImage( movingLabelImages[[i]], label, label, 1, 0 )  
+        movingSingleLabelImage <- .int_singleLabelImage( movingLabelImages[[i]], label )
         movingCentersOfMass[count,] <- getCenterOfMass( movingSingleLabelImage )
         if( doDeformable ) 
           {
@@ -271,13 +273,13 @@ labelImageRegistration <- function( fixedLabelImages, movingLabelImages,
         for( j in seq.int( length( commonLabelIds[[i]] ) ) )
           {
           label <- commonLabelIds[[i]][j]
-          fixedSingleLabelImage <- thresholdImage( fixedLabelImages[[i]], label, label, 1, 0 )  
-          movingSingleLabelImage <- thresholdImage( movingLabelImages[[i]], label, label, 1, 0 )  
+          fixedSingleLabelImage <- .int_singleLabelImage( fixedLabelImages[[i]], label )
+          movingSingleLabelImage <- .int_singleLabelImage( movingLabelImages[[i]], label )
           deformableMultivariateExtras[[count]] <- list( "MSQ", fixedSingleLabelImage,
                                                       movingSingleLabelImage, 
                                                       labelImageWeights[i], 0 )
+          count <- count + 1
           }
-        count <- count + 1 
         }
       }
 
@@ -340,7 +342,8 @@ labelImageRegistration <- function( fixedLabelImages, movingLabelImages,
       intensityMetric <- typeOfDeformableTransform[[3]]
       intensityMetricParameter <- typeOfDeformableTransform[[4]]
 
-      synConvergence <- paste( typeOfDeformableTransform[[5]], collapse = 'x')
+      synConvergence <- paste0( "[",
+        paste( typeOfDeformableTransform[[5]], collapse = 'x' ), ",1e-6,10]" )
 
       synSmoothingSigmas <- paste( typeOfDeformableTransform[[6]], collapse = 'x')
       synSmoothingSigmas <- paste0( synSmoothingSigmas, "vox")
@@ -353,12 +356,12 @@ labelImageRegistration <- function( fixedLabelImages, movingLabelImages,
       if( grepl( "Quick", typeOfDeformableTransform ) )
         {
         doQuick <- TRUE
-        } else if( grepl( "Repro", typeOfDeformableTransform ) ) {
-        # explicit seed, then setANTsDeterministic()'s, then 1
-        if( is.null( randomSeed ) )
-          {
-          randomSeed <- getOption( "ants.randomSeed", 1 )
-          }
+        }
+      # separate test so QuickRepro also gets a seed:
+      # explicit seed, then setANTsDeterministic()'s, then 1
+      if( grepl( "Repro", typeOfDeformableTransform ) && is.null( randomSeed ) )
+        {
+        randomSeed <- getOption( "ants.randomSeed", 1 )
         }
 
       if( grepl( "\\[", typeOfDeformableTransform ) && grepl("\\]", typeOfDeformableTransform ) ) 
@@ -422,7 +425,8 @@ labelImageRegistration <- function( fixedLabelImages, movingLabelImages,
       } else {
       synTransformComplete <- list( "--transform", paste0("BSplineSyN[", gradientStep, ",", splineDistance, ",0,3]" ) )
       }
-    synStage <- lappend( synStage, synTransformComplete )    
+    # the transform precedes its metrics, as in ANTsPy
+    synStage <- lappend( synTransformComplete, synStage )
 
     args <- list(
       "-d", as.character( imageDimension ),

@@ -12,14 +12,18 @@
 #' on a macbook pro from 2015, 8 cores improves speed by about 4x.
 #'
 #' @param targetI antsImage to be approximated
-#' @param targetIMask mask with value 1
+#' @param targetIMask mask: its non-zero voxels (e.g. 1 or 255) are inside it
 #' @param atlasList list containing antsImages with intensity images
 #' @param beta weight sharpness, default to 2
 #' @param rad neighborhood radius, default to 2
 #' @param labelList optional list containing antsImages with segmentation labels
 #' @param rho ridge penalty increases robustness to outliers but also
 #'   makes image converge to average
-#' @param usecor employ correlation as local similarity
+#' @param usecor if \code{TRUE} (the current default), use correlation
+#' (\code{"PC"}) as the local similarity; if \code{FALSE}, use mean squares
+#' (\code{"MSQ"}). The default will change to \code{FALSE}, as in ANTsPy, in
+#' a future version; a warning (once per session) is given when
+#' \code{usecor} is not set. Set it explicitly to keep results stable.
 #' @param rSearch radius of search, default is 3
 #' @param nonnegative constrain weights to be non-negative
 #' @param maxLabelPlusOne boolean
@@ -112,14 +116,36 @@ jointLabelFusion <- function(
     rad = 2,
     labelList = NULL,
     rho = 0.01,
-    usecor = FALSE,
+    usecor = TRUE,
     rSearch = 3,
     nonnegative = FALSE,
     maxLabelPlusOne = FALSE,
     noZeroes = FALSE,
     verbose = FALSE) {
+  if (missing(usecor)) {
+    .int_warnOnce(
+      "jointLabelFusion",
+      "jointLabelFusion(): `usecor` defaults to TRUE (correlation, \"PC\"); ",
+      "this default will change to FALSE (mean squares, \"MSQ\", as ANTsPy) ",
+      "in a future version of ANTsR. Set `usecor` explicitly to keep results ",
+      "stable."
+    )
+  }
   targetI <- check_ants(targetI)
+  # a 0/1 copy of the mask (so that noZeroes does not modify the caller's
+  # mask in place): the labels are read where the mask is 1 and the
+  # segmentation is multiplied by it, so a mask with 255 for foreground
+  # found no labels and turned label 3 into 765. Non-zero is foreground.
   targetIMask <- check_ants(targetIMask)
+  maskValues <- as.array(targetIMask)
+  targetIMask <- as.antsImage(
+    array(as.numeric(!is.na(maskValues) & maskValues != 0), dim = dim(maskValues)),
+    pixeltype = "float", spacing = antsGetSpacing(targetIMask),
+    origin = antsGetOrigin(targetIMask), direction = antsGetDirection(targetIMask)
+  )
+  if (length(atlasList) < 2) {
+    stop("jointLabelFusion requires at least 2 atlases.")
+  }
   segpixtype <- "unsigned int"
   if (is.null(labelList)) doJif <- TRUE else doJif <- FALSE
   if (!doJif) {
@@ -132,19 +158,31 @@ jointLabelFusion <- function(
       }
     }
     inlabs <- sort(unique(labelList[[1]][targetIMask == 1]))
-    labsum <- labelList[[1]]
-    for (n in 2:length(labelList)) {
+    # voxels with a label in any atlas. A logical OR, not a sum: the sum of
+    # two unsigned char 128 labels wrapped to 0 and dropped those voxels
+    anyLabel <- labelList[[1]] != 0
+    for (n in seq_along(labelList)[-1]) {
       inlabs <- sort(unique(c(inlabs, labelList[[n]][targetIMask == 1])))
-      labsum <- labsum + labelList[[n]]
+      anyLabel <- anyLabel | (labelList[[n]] != 0)
     }
     maxLab <- max(inlabs)
+    if (maxLabelPlusOne && maxLab + 1 > 2^32 - 1) {
+      stop("maxLabelPlusOne needs a label for the background above every ",
+        "label, but the largest label, ", format(maxLab, scientific = FALSE),
+        ", is the largest unsigned int label.")
+    }
     if (maxLabelPlusOne) {
-      for (n in 1:length(labelList)) {
-        labelList[[n]][labelList[[n]] == 0] <- maxLab + 1
-      }
+      # work on copies in the label type used below: assigning into the
+      # caller's images changed them in place, and maxLab + 1 = 256 would
+      # wrap to 0 in an unsigned char image
+      labelList <- lapply(labelList, function(x) {
+        x <- antsImageClone(x, segpixtype)
+        x[x == 0] <- maxLab + 1
+        x
+      })
     }
     mymask <- antsImageClone(targetIMask)
-    mymask[labsum == 0] <- 0
+    mymask[anyLabel == 0] <- 0
   } else {
     mymask <- (targetIMask)
   }
@@ -187,7 +225,7 @@ jointLabelFusion <- function(
     b = beta,
     c = nnum, # constrain non-negative
     p = myrad, # patch radius
-    m = "PC",
+    m = if (usecor) "PC" else "MSQ",
     s = rSearch,
     #    e =     # -e, --exclusion-image label[exclusionImage] # FIXME
     x = mymask,
@@ -221,8 +259,12 @@ jointLabelFusion <- function(
   segmentation_numbers <- rep(NA, length(probsout))
   for (i in 1:length(probsout)) {
     temp <- unlist(strsplit(probsout[i], "prob"))
-    segnum <- tools::file_path_sans_ext(temp[length(temp)], TRUE)
-    segmentation_numbers[i] <- as.integer(segnum)
+    segnum <- as.numeric(tools::file_path_sans_ext(temp[length(temp)], TRUE))
+    # ANTs writes the (unsigned int) label as a signed int, so labels above
+    # 2^31 - 1 appear negative (2147483648 as -2147483648); as.integer()
+    # also gave NA for them
+    if (!is.na(segnum) && segnum < 0) segnum <- segnum + 2^32
+    segmentation_numbers[i] <- segnum
   }
 
   probimgs <- imageFileNames2ImageList(probsout)
@@ -245,11 +287,19 @@ jointLabelFusion <- function(
       jlfmask = mymask
     ))
   } else {
-    themaxlab <- which(segmentation_numbers == max(segmentation_numbers))
-    backgroundProb <- probimgs[[themaxlab]]
-    segmentation_numbers <- segmentation_numbers[-themaxlab]
-    probsout <- probsout[-themaxlab]
-    probimgs <- probimgs[-themaxlab]
+    # the synthetic background class is maxLab + 1, and it has no probability
+    # image when no background voxel is in the mask. Dropping the highest
+    # class regardless erased the highest real label (and, with one
+    # foreground label, left no labels at all).
+    themaxlab <- which(segmentation_numbers == maxLab + 1)
+    if (length(themaxlab) == 1) {
+      backgroundProb <- probimgs[[themaxlab]]
+      segmentation_numbers <- segmentation_numbers[-themaxlab]
+      probsout <- probsout[-themaxlab]
+      probimgs <- probimgs[-themaxlab]
+    } else {
+      backgroundProb <- probimgs[[1]] * 0
+    }
     segmat <- imageListToMatrix(probimgs, mymask)
     fgndProb <- colSums(segmat)
     finalsegvec <- apply(segmat, FUN = which.max, MARGIN = 2)
@@ -355,7 +405,11 @@ localJointLabelFusion <- function(
   if (max(myregion) == 0) stop(paste("Target Mask is empty in maskImage call in localJointLabelFusion"))
   myregionb <- thresholdImage(myregion, 1, Inf)
   myregionAroundRegion <- iMath(myregionb, "MD", submaskDilation)
-  if (!missing(targetMask)) myregionAroundRegion <- myregionAroundRegion * targetMask
+  # non-zero is inside targetMask: multiplying by a 255 mask made the region
+  # 255, so the crops below (at label 1) found nothing
+  if (!missing(targetMask)) {
+    myregionAroundRegion <- myregionAroundRegion * (check_ants(targetMask) != 0)
+  }
   croppedImage <- cropImage(targetI, myregionAroundRegion)
   croppedMask <- cropImage(myregionAroundRegion, myregionAroundRegion)
   croppedRegion <- cropImage(myregion, myregionAroundRegion)
@@ -401,8 +455,12 @@ localJointLabelFusion <- function(
         }
       )
     }
-    rr <- readAntsrTransform(initMap)
-    if (!is.na(initMap) & all(!is.na(getAntsrTransformParameters(rr)))) {
+    initMapOk <- length(initMap) > 0 && !any(is.na(initMap))
+    if (initMapOk) {
+      rr <- readAntsrTransform(initMap[1])
+      initMapOk <- all(!is.na(getAntsrTransformParameters(rr)))
+    }
+    if (initMapOk) {
       localReg <- antsRegistration(croppedImage, atlasList[[k]],
         regIterations = regIterations, synMetric = synMetric, synSampling = synSampling,
         typeofTransform = typeofTransform, initialTransform = initMap, verbose = verbose
@@ -428,6 +486,7 @@ localJointLabelFusion <- function(
       atlasList = croppedmappedImages,
       labelList = croppedmappedSegs,
       maxLabelPlusOne = maxLabelPlusOne,
+      noZeroes = noZeroes,
       verbose = verbose, ...
     ),
     croppedmappedImages = croppedmappedImages,

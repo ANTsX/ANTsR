@@ -7,10 +7,21 @@
 #' use patches in the mask.
 #' @param strideLength Defines the sequential patch overlap for
 #' \code{maxNumberOfPatches = all}.  Can be a image-dimensional vector or a scalar.
+#' Must be the \code{strideLength} passed to \code{extractImagePatches()};
+#' an error is raised when the number of patches does not match it.
 #' @param domainImageIsMask boolean specifying whether the domain image is a
-#' mask used to limit the region of reconstruction from the patches.
+#' mask used to limit the region of reconstruction from the patches.  The
+#' patches are then those from \code{extractImagePatches( image, patchSize,
+#' "all", strideLength = strideLength, maskImage = domainImage )}.
 #'
-#' @return an ANTs image.
+#' @return an ANTs image with the geometry of \code{domainImage}.  Its pixel
+#' type is \code{"float"}, or \code{"double"} when \code{domainImage} is
+#' double or unsigned int or a patch value cannot be stored exactly in a
+#' float (e.g. beyond 2^24, or 1 + 2^-30), so a mask of any type does not
+#' truncate or round the patch values.  An empty
+#' list of patches (with \code{domainImageIsMask = TRUE}) gives an image of
+#' zeros, with the number of channels \code{extractImagePatches()} recorded
+#' on the list.
 #' @author Tustison NJ
 #' @examples
 #'
@@ -38,11 +49,82 @@ reconstructImageFromPatches <- function( patches, domainImage,
 
   isListPatches <- is.list( patches )
 
+  # the domain image (or mask) gives only the geometry: the output is
+  # floating point so the averaged patch values are kept: double for a
+  # double or unsigned int domain image, or for patch values a float cannot
+  # hold exactly (labels beyond 2^24, or values such as 1 + 2^-30 from a
+  # double image, which a float mask rounded to 1), whatever the mask's
+  # pixel type
+  patchesFitFloat <- if( isListPatches )
+    all( vapply( patches, .int_fitsInFloat, logical( 1 ) ) )
+    else .int_fitsInFloat( patches )
+  outputPixelType <- if( patchesFitFloat )
+    .int_floatingPixelType( domainImage ) else "double"
+  # (as.antsImage( reference = ) would take the reference's pixel type)
+  asOutputImage <- function( array, components )
+    {
+    as.antsImage( array, pixeltype = outputPixelType,
+      spacing = antsGetSpacing( domainImage ),
+      origin = antsGetOrigin( domainImage ),
+      direction = antsGetDirection( domainImage ),
+      components = components > 1 )
+    }
+
+  if( isListPatches && length( patches ) == 0 )
+    {
+    # e.g. extractImagePatches() with a mask in which no patch fits; the
+    # patch size is unknown, so there is nothing to check against
+    if( !domainImageIsMask )
+      {
+      stop( "patches is an empty list." )
+      }
+    # extractImagePatches() records the dimensions of a patch on an empty
+    # list, so a multi-channel image keeps its channels
+    patchDimension <- attr( patches, "patchDimension" )
+    # with the recorded patch size, check that this mask really has no patch
+    # positions: with another mask the empty list is the wrong input, as it
+    # is for an empty array of patches
+    if( length( patchDimension ) >= dimensionality )
+      {
+      corners <- .patchGridCorners( imageSize,
+        patchDimension[seq_len( dimensionality )], strideLength,
+        maskArray = as.array( domainImage ) )
+      if( nrow( corners ) > 0 )
+        {
+        stop( "There are 0 patches, but strideLength = ",
+          paste( strideLength, collapse = " x " ), " and the mask give ",
+          nrow( corners ), " patch positions. Use the strideLength ",
+          "(and mask) that were passed to extractImagePatches().",
+          call. = FALSE )
+        }
+      }
+    components <- if( length( patchDimension ) > dimensionality )
+      patchDimension[dimensionality + 1] else 1
+    if( components == 1 )
+      {
+      return( asOutputImage( array( 0, dim = imageSize ), 1 ) )
+      }
+    return( asOutputImage( array( 0, dim = c( components, imageSize ) ),
+      components ) )
+    }
+
   patchSize <- c()
   numberOfImageComponents <- 1
   if( isListPatches )
     {
     patchDimension <- dim( patches[[1]] )
+    # each patch is flattened before it is added, so a patch of another shape
+    # would be recycled across the patch instead of raising an error
+    sameShape <- vapply( patches, function( p ) identical( dim( p ),
+      patchDimension ), logical( 1 ) )
+    if( !all( sameShape ) )
+      {
+      bad <- which( !sameShape )[1]
+      stop( "patches[[", bad, "]] has dimensions ",
+        paste( dim( patches[[bad]] ), collapse = " x " ), ", but patches[[1]] has ",
+        paste( patchDimension, collapse = " x " ),
+        ". All patches must have the same dimensions.", call. = FALSE )
+      }
     patchSize <- patchDimension[1:dimensionality]
     if( length( patchDimension ) > dimensionality )
       {
@@ -56,254 +138,55 @@ reconstructImageFromPatches <- function( patches, domainImage,
       numberOfImageComponents <- patchDimension[dimensionality + 2]
       }
     }
-  midPatchIndex <- round( patchSize / 2 )
-
   imageArray <- array( data = 0, dim = c( imageSize, numberOfImageComponents ) )
 
-  strideLengthVector <- strideLength
-  if( length( strideLength ) == 1 )
+  # the patch positions, in the order extractImagePatches() returns them for
+  # maxNumberOfPatches = "all" with this strideLength (and the same mask)
+  corners <- .patchGridCorners( imageSize, patchSize, strideLength,
+    maskArray = if( domainImageIsMask ) as.array( domainImage ) )
+
+  numberOfPatches <- if( isListPatches ) length( patches ) else patchDimension[1]
+  if( numberOfPatches != nrow( corners ) )
     {
-    strideLengthVector <- rep.int( strideLength, dimensionality )
-    } else if( length( strideLength ) != dimensionality ) {
-    stop( paste0( "strideLength is not a scalar or vector of
-      length dimensionality." ) )
-    } else if( any( strideLength < 1 ) ) {
-    stop( paste0( "strideLength must be a positive integer." ) )
+    stop( "There are ", numberOfPatches, " patches, but strideLength = ",
+      paste( strideLength, collapse = " x " ),
+      if( domainImageIsMask ) " and the mask" else "",
+      " give ", nrow( corners ), " patch positions. Use the strideLength ",
+      "(and mask) that were passed to extractImagePatches().", call. = FALSE )
     }
 
-  if( domainImageIsMask )
-    {
-    maskArray <- as.array( domainImage )
-    maskArray[maskArray != 0] <- 1
-    }
+  # number of patches added at each voxel (cf. count_array in ANTsPy)
+  countArray <- array( 0, dim = imageSize )
 
-  count <- 1
-  if( dimensionality == 2 )
+  # Add each patch through linear indices, so the arrays are updated in
+  # place.  relOffsets are the voxels of a patch relative to its corner, in
+  # the (column-major) order of as.vector( patch ).
+  imageStrides <- cumprod( c( 1, imageSize ) )[seq_len( dimensionality )]
+  relOffsets <- as.vector( as.matrix( expand.grid( lapply( patchSize,
+    function( n ) seq_len( n ) - 1 ) ) ) %*% imageStrides )
+  relOffsetsAll <- as.vector( outer( relOffsets,
+    ( seq_len( numberOfImageComponents ) - 1 ) * prod( imageSize ), "+" ) )
+  # elements of patch number 1 in an array of patches (patch number first)
+  patchElements <- if( !isListPatches )
+    ( seq_len( prod( patchDimension[-1] ) ) - 1 ) * numberOfPatches + 1
+
+  for( count in seq_len( numberOfPatches ) )
     {
-    if( all( strideLengthVector == 1 ) )
+    if( isListPatches )
       {
-      for( i in seq_len( imageSize[1] - patchSize[1] + 1 ) )
-        {
-        for( j in seq_len( imageSize[2] - patchSize[2] + 1 ) )
-          {
-          startIndex <- c( i, j )
-          endIndex <- startIndex + patchSize - 1
-
-          doAdd <- TRUE
-          if( domainImageIsMask )
-            {
-            if( maskArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2]]
-              [midPatchIndex[1], midPatchIndex[2]] == 0 )
-              {
-              doAdd <- FALSE
-              }
-            }
-
-          if( doAdd )
-            {
-            patch <- array( data = 0 )
-            if( isListPatches )
-              {
-              patch <- patches[[count]]
-              } else {
-              if( numberOfImageComponents == 1 )
-                {
-                patch <- patches[count,,]
-                } else {
-                patch <- patches[count,,,]
-                }
-              }
-
-            if( numberOfImageComponents == 1 )
-              {
-              patch <- array( data = patch, dim = c( dim( patch ), 1 ) )
-              }
-
-            imageArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],] <-
-              imageArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],] +
-              patch
-            count <- count + 1
-            }
-          }
-        }
-      if( !domainImageIsMask )
-        {
-        for( i in seq_len( imageSize[1] ) )
-          {
-          for( j in seq_len( imageSize[2] ) )
-            {
-            factor <- min( i, patchSize[1], imageSize[1] - i + 1 ) *
-              min( j, patchSize[2], imageSize[2] - j + 1 )
-
-            imageArray[i, j,] <- imageArray[i, j,] / factor
-            }
-          }
-        }
+      patch <- as.vector( patches[[count]] )
       } else {
-      countArray <- array( 0, dim = dim( imageArray )[1:dimensionality] )
-      for( i in seq.int( from = 1, to = imageSize[1] - patchSize[1] + 1,
-        by = strideLengthVector[1] ) )
-        {
-        for( j in seq.int( from = 1, to = imageSize[2] - patchSize[2] + 1,
-          by = strideLengthVector[2] ) )
-          {
-          startIndex <- c( i, j )
-          endIndex <- startIndex + patchSize - 1
-
-          patch <- array( data = 0 )
-          if( isListPatches )
-            {
-            patch <- patches[[count]]
-            } else {
-            if( numberOfImageComponents == 1 )
-              {
-              patch <- patches[count,,]
-              } else {
-              patch <- patches[count,,,]
-              }
-            }
-
-          if( numberOfImageComponents == 1 )
-            {
-            patch <- array( data = patch, dim = c( dim( patch ), 1 ) )
-            }
-
-          imageArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],] <-
-            imageArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],, drop = FALSE] +
-            patch
-          countArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2]] <-
-            countArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2]] +
-            array( data = 1, dim = patchSize )
-          count <- count + 1
-          }
-        }
-      countArray[which( countArray == 0 )] <- 1
-      for( i in seq_len( numberOfImageComponents ) )
-        {
-        imageArray[,, i] <- imageArray[,, i] / countArray
-        }
+      patch <- patches[patchElements + count - 1]
       }
-    } else {
-    if( all( strideLengthVector == 1 ) )
-      {
-      for( i in seq_len( imageSize[1] - patchSize[1] + 1 ) )
-        {
-        for( j in seq_len( imageSize[2] - patchSize[2] + 1 ) )
-          {
-          for( k in seq_len( imageSize[3] - patchSize[3] + 1 ) )
-            {
-            startIndex <- c( i, j, k )
-            endIndex <- startIndex + patchSize - 1
-
-            doAdd <- TRUE
-            if( domainImageIsMask )
-              {
-              if( maskArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],
-                startIndex[3]:endIndex[3]][midPatchIndex[1], midPatchIndex[2], midPatchIndex[3]] == 0 )
-                {
-                doAdd <- FALSE
-                }
-              }
-
-            if( doAdd )
-              {
-              patch <- array( data = 0 )
-              if( isListPatches )
-                {
-                patch <- patches[[count]]
-                } else {
-                if( numberOfImageComponents == 1 )
-                  {
-                  patch <- patches[count,,,]
-                  } else {
-                  patch <- patches[count,,,,]
-                  }
-                }
-
-              if( numberOfImageComponents == 1 )
-                {
-                patch <- array( data = patch, dim = c( dim( patch ), 1 ) )
-                }
-
-              imageArray[startIndex[1]:endIndex[1],
-                startIndex[2]:endIndex[2], startIndex[3]:endIndex[3],] <-
-                imageArray[startIndex[1]:endIndex[1],
-                  startIndex[2]:endIndex[2], startIndex[3]:endIndex[3],, drop = FALSE] +
-                patch
-              count <- count + 1
-              }
-            }
-          }
-        }
-
-      if( !domainImageIsMask )
-        {
-        for( i in seq_len( imageSize[1] ) )
-          {
-          for( j in seq_len( imageSize[2] ) )
-            {
-            for( k in seq_len( imageSize[3] ) )
-              {
-              factor <- min( i, patchSize[1], imageSize[1] - i + 1 ) *
-                min( j, patchSize[2], imageSize[2] - j + 1 ) *
-                min( k, patchSize[3], imageSize[3] - k + 1 )
-
-              imageArray[i, j, k,] <- imageArray[i, j, k,] / factor
-              }
-            }
-          }
-        }
-      } else {
-      countArray <- array( 0, dim = dim( imageArray )[1:dimensionality] )
-      for( i in seq.int( from = 1, to = imageSize[1] - patchSize[1] + 1,
-        by = strideLengthVector[1] ) )
-        {
-        for( j in seq.int( from = 1, to = imageSize[2] - patchSize[2] + 1,
-          by = strideLengthVector[2] ) )
-          {
-          for( k in seq.int( from = 1, to = imageSize[3] - patchSize[3] + 1,
-            by = strideLengthVector[3] ) )
-            {
-            startIndex <- c( i, j, k )
-            endIndex <- startIndex + patchSize - 1
-
-            patch <- array( data = 0 )
-            if( isListPatches )
-              {
-              patch <- patches[[count]]
-              } else {
-              if( numberOfImageComponents == 1 )
-                {
-                patch <- patches[count,,,]
-                } else {
-                patch <- patches[count,,,,]
-                }
-              }
-
-            if( numberOfImageComponents == 1 )
-              {
-              patch <- array( data = patch, dim = c( dim( patch ), 1 ) )
-              }
-
-            imageArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],
-                startIndex[3]:endIndex[3],] <-
-              imageArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],
-                startIndex[3]:endIndex[3],, drop = FALSE] + patch
-            countArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],
-                startIndex[3]:endIndex[3]] <-
-              countArray[startIndex[1]:endIndex[1], startIndex[2]:endIndex[2],
-                startIndex[3]:endIndex[3]] + array( data = 1, dim = patchSize )
-            count <- count + 1
-            }
-          }
-        }
-      countArray[which( countArray == 0 )] <- 1
-      for( i in seq_len( numberOfImageComponents ) )
-        {
-        imageArray[,,, i] <- imageArray[,,, i] / countArray
-        }
-      }
+    corner <- sum( ( corners[count, ] - 1 ) * imageStrides ) + 1
+    index <- corner + relOffsetsAll
+    imageArray[index] <- imageArray[index] + patch
+    index <- corner + relOffsets
+    countArray[index] <- countArray[index] + 1
     }
+
+  countArray[countArray == 0] <- 1
+  imageArray <- imageArray / as.vector( countArray )
 
   if( dimensionality == 2 )
     {
@@ -314,18 +197,30 @@ reconstructImageFromPatches <- function( patches, domainImage,
 
   if( numberOfImageComponents == 1 )
     {
-    imageArray <- drop( imageArray )
-    reconstructedImage <- as.antsImage( imageArray, reference = domainImage )
+    # drop only the component axis: drop() would also remove a length-one
+    # image axis (e.g. a 1 x 8 image)
+    dim( imageArray ) <- imageSize
+    reconstructedImage <- asOutputImage( imageArray, 1 )
     }
   else
     {
-    reconstructedImage <- as.antsImage( imageArray,
-      pixeltype = domainImage@pixeltype,
-      spacing = antsGetSpacing( domainImage ),
-      origin = antsGetOrigin( domainImage ),
-      direction = antsGetDirection( domainImage ),
-      components = numberOfImageComponents )
+    reconstructedImage <- asOutputImage( imageArray, numberOfImageComponents )
     }
 
   return( reconstructedImage )
+}
+
+
+# Whether every finite value can be stored in a float without change.
+.int_fitsInFloat <- function( values )
+{
+  values <- as.numeric( values )
+  values <- values[is.finite( values )]
+  if( length( values ) == 0 )
+    {
+    return( TRUE )
+    }
+  asFloat <- readBin( writeBin( values, raw(), size = 4 ), "double",
+    size = 4, n = length( values ) )
+  isTRUE( all( asFloat == values ) )
 }

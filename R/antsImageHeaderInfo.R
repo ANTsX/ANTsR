@@ -39,6 +39,8 @@ antsImageHeaderInfo <- function(filename) {
     stop("File does not exist")
   }
 
+  # ANTsRCore >= 0.8.6 raises an R error (rather than crashing R) when ITK
+  # cannot identify the file's format
   ret <- ANTsRCore::AntsImageHeaderInfo(filename)
   return(ret)
 }

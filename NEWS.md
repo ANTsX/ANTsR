@@ -1,9 +1,209 @@
 # ANTsR 0.7.0
 
+This release (0.7.0) fixes many functions that silently returned wrong
+values, so results change for existing code; the `BREAKING` entries below
+are the ones most likely to change your results.
+
+## Registration and transforms
+
+* BREAKING: `antsApplyTransformsToPoints()` now transforms points; it called
+  the image routine and returned its input unchanged. The first `.mat` in a
+  list is no longer always inverted: by default only an (affine `.mat`, warp)
+  pair gets `whichtoinvert = c(TRUE, FALSE)` (two affines saved as `.mat`
+  and `.txt` are both applied forward), and asking to invert a warp is
+  an error; `whichtoinvert` may be `TRUE/FALSE` or `1/0`. New
+  `precision = c("float", "double")` (double is kept for a
+  double antsImage of points). It errors when there are fewer coordinate
+  columns than `dim` or the native call fails, instead of returning the input.
+  Transforms are checked in R first: an unreadable transform or displacement
+  field, a truncated NIfTI displacement field, or a transform whose dimension
+  differs from `dim` gives an error (an unreadable `.mat` or `.nrrd` crashed
+  R, a truncated field was applied as the identity, and a 3D transform was
+  silently applied to 2D points).
+* ENH: `antsApplyTransforms()` accepts transform objects (`antsImage`
+  displacement fields and `antsrTransform`s, also in a list with filenames)
+  as well as filenames; `composeDisplacementFields()` uses this instead of
+  writing its own temporary files. In-memory vector images
+  (`imagetype = 1`) are rotated into the reference basis, as ANTs does, in
+  floating point, and returned as `float` (or `double`).
+* BREAKING: the default `whichtoinvert` of `antsApplyTransforms()` inverts
+  the `.mat` only of a (`.mat`, displacement field) pair, as in
+  `invtransforms`; an affine followed by a composite transform or another
+  affine was inverted and is now applied forward.
+* FIX: `antsRegistration()` now honours `samplingPercentage` for `Rigid`,
+  `Affine`, `Similarity`, `Translation`, `QuickRigid`, `DenseRigid` and
+  `BOLD*` (it was ignored); default results are unchanged.
+* DEPRECATION: `antsRegistration()` sampling defaults will change to match
+  ANTsPy in a future version: `DenseRigid` from 0.8 to 1.0, and the linear
+  stages of `SyNabp` and the `antsRegistrationSyN*` presets from 0.2 to 0.25.
+  For now the old values are kept, and a warning is given once per session
+  when `samplingPercentage` is not set for these transforms. Set it
+  explicitly to keep results stable.
+* FIX: `antsRegistrationSyNQuickRepro` used a malformed CC metric
+  (`CC[f,m,132]`, i.e. weight 132); it now uses `CC[f,m,1,2]` as in ANTsPy.
+  The SyN* `Affine` stage argument is now a single `Affine[0.1]` string.
+* FIX: `jointLabelFusion()` now respects `usecor`; it always used
+  correlation (`PC`) whatever was passed. The default is now `usecor = TRUE`,
+  so default results are unchanged; `usecor = FALSE` gives mean squares
+  (`MSQ`), the ANTsPy default. DEPRECATION: the default will change to
+  `usecor = FALSE` in a future version; a warning is given once per session
+  when `usecor` is not set. It now needs at least two atlases and no
+  longer modifies the caller's mask with `noZeroes = TRUE`.
+  `localJointLabelFusion()` passes `noZeroes` on, skips atlases whose initial
+  registration fails, and its `Similarity` step now really uses full
+  sampling.
+* BREAKING: `labelImageRegistration()` uses every label pair (with
+  identity/file initial transforms only the last label was used), accepts a
+  scalar `labelImageWeighting` with several labels, and gives `Repro`
+  presets (including `QuickRepro`) the automatic random seed.
+* FIX: `fitTransformToPairedPoints()` handles reflections in rigid,
+  similarity and affine fits as ANTsPy does, and the time-varying transform's
+  inverse is a real inverse (it was the identity).
+* FIX: `composeDisplacementFields()` works (it always errored) and returns
+  `w(x) + d(x + w(x))` as ITK/ANTsPy.
+* BREAKING: `abpN4()` bias-corrects the intensity-truncated image, as ANTsPy
+  and `antsBrainExtraction.sh` do (the truncation was discarded).
+* FIX: `resampleImageToTarget()` passes `...` on to antsApplyTransforms and
+  errors when the native call fails instead of returning the input unchanged.
+  Double images are resampled correctly (their buffer was read as float,
+  giving garbage values, e.g. in `cropImageFromCenterPoint()`).
+
+## Image operations
+
+* FIX: `antsImageClone()` of a 3-D double image to `unsigned int` returned
+  an image without a component count (an ANTsRCore defect), so its voxels
+  could not be read; this broke e.g. `antsApplyTransforms()` and
+  `resampleImageToTarget()` of 3-D `unsigned int` images.
+* FIX: `maskImage()` with several levels sets voxels outside the mask to 0
+  even when they are NA (with `binarize = TRUE` an NA became 1), as with a
+  single level.
+* BREAKING: arithmetic between an antsImage and an R array, unary minus and
+  Math functions without their own method (e.g. `log1p`) no longer truncate
+  or wrap values of `unsigned char`/`unsigned int` images: the result is
+  float (double for `unsigned int` and double images, so labels above 2^24
+  stay exact). Arithmetic with a single number (`img + 0.5`) is unchanged.
+  Dividing an `unsigned char` image by an array with values in (0, 1) no
+  longer crashes R.
+* BREAKING: comparisons and `&` / `|` between an integer image and an array
+  use the array's values (the array was truncated to the image type, so
+  `0 == 0.5` was TRUE and `&` acted bitwise); comparisons are exact for
+  labels above 2^24.
+* FIX: `round(img, digits)` honours `digits` (it was ignored) and promotes
+  the pixel type when rounded values do not fit (`unsigned char` 255 with
+  `digits = -1` gives 260, not 4); vector or `NA` `digits` work as in base
+  `round()`, and missing results stay `NA` (an integer image is promoted)
+  instead of becoming 0. `cumsum()` and friends on an antsImage return a
+  numeric vector instead of erroring.
+* BREAKING: `maskImage(binarize = TRUE)` returns 1 where the image is
+  non-zero and the mask matches `level`, as ANTsPy (a single level ignored
+  `binarize`; several levels set 1 where the image was 0).
+* FIX: `antsImageRead(file, dimension = )` keeps the file's components
+  (multi-channel images were read as scalar images with wrong values); a file
+  ITK cannot read still returns `NA`. `antsImageRead()` without `dimension`
+  and `antsImageHeaderInfo()` give an error instead of crashing R for a file
+  whose format ITK cannot identify (e.g. a `.nrrd` file that is not NRRD).
+  Reading a multi-component image with `dimension` below the file's is now
+  an error (for NIfTI files it corrupted memory and could crash R later).
+  `iMath()` errors clearly for listed but unimplemented operations.
+
+## Patches and cropping
+
+* BREAKING: `extractImagePatches()` list output keeps length-one patch axes
+  (a 4 x 1 patch is a 4 x 1 matrix, not a vector).
+* FIX: `reconstructImageFromPatches()` works for 2D single-component images
+  with stride 1 and for length-one patch axes, divides overlaps by the true
+  count (3D stride-1 values were wrong when the patch exceeded half the
+  image), and with `domainImageIsMask = TRUE` averages overlapping patches
+  instead of summing them, as ANTsPy. With a mask it also works for
+  length-one patch axes (the centre is at least 1, as in
+  `extractImagePatches()`).
+* BREAKING: masked `extractImagePatches()` and
+  `extractImagePatchCoordinates()` (a number of patches with `maskImage`)
+  centre each patch on its masked voxel (patches were shifted by one voxel),
+  with the centre `cropImageFromCenterPoint()` uses (the middle voxel, or
+  the lower of the two middle voxels for an even size; odd sizes such as 5
+  and 9 were off-centre, as `round()` rounds half to even), and order the patches with the last index fastest, so with
+  `randomize = FALSE` they round-trip through
+  `reconstructImageFromPatches(domainImageIsMask = TRUE)` (voxels were put in
+  the wrong place). Recompute any stored masked patch coordinates.
+* BREAKING: `extractImagePatches(maxNumberOfPatches = "all", maskImage = )`
+  and `extractImagePatchCoordinates()` use the mask: they return the patches
+  on the `strideLength` grid whose centre is masked (the mask was ignored,
+  while `reconstructImageFromPatches(domainImageIsMask = TRUE)` applied it,
+  putting values in the wrong place). `reconstructImageFromPatches()` also
+  applies the mask for `strideLength` > 1.
+* FIX: `extractImagePatches(maxNumberOfPatches = "all", maskImage = )`,
+  `extractImagePatchCoordinates()` and
+  `reconstructImageFromPatches(domainImageIsMask = TRUE)` treat an NA mask
+  voxel as unmasked, as the count-limited extraction does (it gave a patch
+  at NA coordinates and an error).
+* FIX: `reconstructImageFromPatches()` errors when the number of patches
+  does not match its `strideLength` (and mask), instead of silently placing
+  them wrongly or failing with a subscript error; e.g. a patch size passed
+  as the third argument is taken as `strideLength`. It also works for images
+  with a length-one axis (e.g. 1 x 8).
+* BREAKING: `reconstructImageFromPatches()` returns a `float` image (`double`
+  for a double or `unsigned int` `domainImage`) instead of the domain
+  image's pixel type, so an integer mask no longer truncates the patch
+  values (e.g. to 0); patch values above 2^24 also give `double`, so large
+  labels are not rounded whatever the mask's pixel type. An empty list
+  of patches from an empty mask reconstructs to zeros, with the channels of
+  the image, as an empty array already did.
+* BREAKING: `cropImageFromCenterPoint()` centres the patch on the point (it
+  was shifted by one or more voxels), keeps spacing and direction, and for
+  even sizes uses the lower of the two central voxels, as ANTsPy. A centre
+  near or outside the image is honoured, not clamped to the edge: the part of
+  the patch outside the image is zero. A double or `unsigned int` image
+  gives a double patch (it was float, losing precision), and an
+  `unsigned char` image no longer gives wrong voxels.
+
+## Segmentation and other
+
+* BREAKING: `partialVolumeCorrection()` uses `proportion` (0.4 was always
+  used), which must be a single finite non-negative number; voxels where
+  GM + proportion * WM is zero are NA with a warning instead of `Inf`, and
+  missing GM/WM values stay NA. The corrected image is now `float` (or
+  `double`), so integer inputs no longer truncate or wrap corrected values or
+  turn NA into 0. Numeric scalar GM/WM fractions are recycled before the
+  low-tissue rule is applied; inputs whose lengths differ (other than 1) are
+  an error.
+* BREAKING: `rfSegmentation()` and `rfSegmentationPredict()` return the label
+  values (factor codes 1..K were returned, so labels {0, 1} became {1, 2});
+  models with non-numeric classes still return the codes. The output is an
+  `unsigned int` image (labels up to 2^32 - 1) rather than the mask's pixel
+  type, so labels above 255 are no longer wrapped with an `unsigned char`
+  mask; other values use `double`. `rfSegmentationPredict()` returns a
+  regression forest's numeric predictions (they were all NA). With an
+  integer mask, `rfSegmentation()` probability images are no longer
+  truncated to 0/1 (see `matrixToImages()`).
+* BREAKING: `matrixToImages()` returns `float` images (`double` for a double
+  or `unsigned int` mask, or a row with values above 2^24) instead of the mask's pixel type, so an integer mask no longer
+  truncates the values. This also affects its callers, e.g.
+  `renormalizeProbabilityImages()` and `matrix2timeseries()`.
+* FIX: `getNeighborhoodInMask()` with a mask of another pixel type than the
+  image (e.g. an `unsigned char` mask) used the wrong voxels, and fractional
+  mask values (e.g. 0.75) were dropped with an integer image; every mask
+  voxel > 0 is used.
+* FIX: `antsApplyTransforms()` and `resampleImageToTarget()` convert integer
+  images to the precision they compute in (an `unsigned char` image could
+  give wrong voxels), and compute in double for `unsigned int` images, so
+  values above 2^24 are not rounded.
+* BREAKING: `segmentationRefinement.predict()` labels a voxel background
+  unless some label's probability exceeds 0.5 (any non-zero probability kept
+  the whole dilated region), so refined segmentations are usually smaller.
+* FIX: `sparseDecom(verbose = TRUE)` no longer overwrites `varex` with the
+  reconstruction correlation, which is returned as
+  `meanReconstructionCorrelation`.
+
+## Earlier development changes
+
 * MAINT: requires ANTsRCore >= 0.8.6, where a failed ANTs routine is an R
   error instead of a silent return value of 1. `n3BiasFieldCorrection()`
   now errors when N3 fails (it no longer warns and returns the input
-  uncorrected).
+  uncorrected). Its header reader errors instead of crashing R on files ITK
+  cannot identify, so `antsImageHeaderInfo()` no longer reads the whole image
+  first to protect against that (it was slow and rejected a MetaImage header
+  whose data file is missing).
 
 * FIX: `antsApplyTransformsToPoints()` called the image tool
   `AntsApplyTransforms`, which always failed on a point set, so points came
