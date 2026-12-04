@@ -1369,3 +1369,48 @@ test_that("patch reconstruction keeps double values a float cannot hold", {
   pf <- extractImagePatches(makeImage(c(4, 4), as.numeric(1:16)), c(2, 2), "all")
   expect_equal(pixeltype(reconstructImageFromPatches(pf, mask)), "float")
 })
+
+test_that("crop and decrop place double values where the float path does", {
+  # decrop at a half-voxel offset: ITK rounds half up (row 3), round() gave
+  # row 2 for double images
+  full <- makeImage(c(6, 6), 0)
+  for (type in c("float", "double")) {
+    small <- as.antsImage(matrix(16777217, 2, 2), pixeltype = type,
+      origin = c(1.5, 0))
+    out <- decropImage(small, antsImageClone(full, type))
+    rowsSet <- which(rowSums(as.array(out) != 0) > 0)
+    expect_equal(rowsSet, 3:4, info = type)
+  }
+  # a cropped image reaching past the edge pastes the overlapping voxels
+  small <- as.antsImage(matrix(16777217, 2, 2), pixeltype = "double",
+    origin = c(5, 0))
+  out <- decropImage(small, antsImageClone(full, "double"))
+  expect_equal(as.array(out)[6, 1:2], c(16777217, 16777217))
+  expect_equal(sum(as.array(out) != 0), 2)
+  # fractional bounds: the native crop truncates them (rows 2 and 3)
+  img <- makeImage(c(5, 5), 1:25)
+  for (type in c("float", "double", "unsigned int")) {
+    cropped <- cropIndices(antsImageClone(img, type), c(2.75, 1), c(3.25, 5))
+    expect_equal(dim(cropped), c(2, 5), info = type)
+    expect_equal(as.array(cropped), as.array(img)[2:3, ], info = type)
+  }
+})
+
+test_that("multichannel crop and decrop work channel by channel", {
+  a <- makeImage(c(6, 6), 1:36)
+  b <- makeImage(c(6, 6), 101:136)
+  img <- mergeChannels(list(a, b))
+  lab <- makeImage(c(6, 6), 0)
+  lab[2:3, 3:5] <- 1
+  cropped <- cropImage(img, lab, 1)
+  expect_equal(cropped@components, 2)
+  channels <- splitChannels(cropped)
+  expect_equal(as.array(channels[[1]]), as.array(a)[2:3, 3:5])
+  expect_equal(as.array(channels[[2]]), as.array(b)[2:3, 3:5])
+  full <- mergeChannels(list(a * 0, b * 0))
+  back <- splitChannels(decropImage(cropped, full))
+  expect_equal(as.array(back[[1]])[2:3, 3:5], as.array(a)[2:3, 3:5])
+  expect_equal(as.array(back[[2]])[2:3, 3:5], as.array(b)[2:3, 3:5])
+  expect_equal(sum(as.array(back[[1]])[-(2:3), ]), 0)
+  expect_error(decropImage(cropped, mergeChannels(list(a, a, a))), "channel")
+})

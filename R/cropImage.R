@@ -23,6 +23,9 @@ cropImage <- function(image, labelImage, label = 1) {
     labelImage <- getMask(image)
   }
   labelImage <- check_ants(labelImage)
+  if (labelImage@components > 1) {
+    stop("labelImage must have one channel.")
+  }
   # the native code works in float, which rounds image values and labels
   # above 2^24 (16777217 became 16777216, and the label 16777217 was not
   # found). For double and unsigned int images crop to the label's bounding
@@ -36,6 +39,12 @@ cropImage <- function(image, labelImage, label = 1) {
     }
     where <- matrix(where, ncol = length(dim(labels)))
     return(cropIndices(image, apply(where, 2, min), apply(where, 2, max)))
+  }
+  if (image@components > 1) {
+    # the native code crops scalar images: a multichannel image was read as
+    # a scalar one and R crashed. Crop each channel with the same label.
+    return(mergeChannels(lapply(splitChannels(image), cropImage,
+      labelImage = labelImage, label = label)))
   }
   inpixeltype <- image@pixeltype
   if (image@pixeltype != "float") image <- antsImageClone(image, "float")
@@ -103,7 +112,13 @@ cropIndices <- function(image, lowerind, upperind) {
   outimg <- ANTsRCore::CropImage(floatImage, floatImage, 1, 2,
     lowerind, upperind)
   if (identical(.int_floatingPixelType(image), "double")) {
-    index <- lapply(seq_along(lowerind), function(d) lowerind[d]:upperind[d])
+    # take the region the native code cropped (its first voxel and size),
+    # not lowerind:upperind: it truncates fractional bounds, so 2.75 to 3.25
+    # is voxels 2 and 3, where 2.75:3.25 is one value
+    start <- .int_roundHalfUp(antsTransformPhysicalPointToIndex(image,
+      antsGetOrigin(outimg)))
+    index <- lapply(seq_along(start), function(d)
+      start[d] - 1 + seq_len(dim(outimg)[d]))
     values <- do.call(`[`, c(list(as.array(image)), index, drop = FALSE))
     outimg <- as.antsImage(values, reference = antsImageClone(outimg, "double"))
   }
@@ -132,6 +147,24 @@ cropIndices <- function(image, lowerind, upperind) {
 decropImage <- function(croppedImage, fullImage) {
   croppedImage <- check_ants(croppedImage)
   fullImage <- check_ants(fullImage)
+  if (croppedImage@components > 1 || fullImage@components > 1) {
+    # the native code pastes scalar images: multichannel images were read as
+    # scalar ones and R crashed. Paste each channel; a one-channel full
+    # image is the background of every channel.
+    croppedChannels <- splitChannels(croppedImage)
+    fullChannels <- if (fullImage@components == 1) {
+      rep(list(fullImage), length(croppedChannels))
+    } else {
+      splitChannels(fullImage)
+    }
+    if (length(fullChannels) != length(croppedChannels)) {
+      stop("croppedImage has ", croppedImage@components, " channel(s) and ",
+        "fullImage has ", fullImage@components, "; they must be the same ",
+        "(or fullImage must have one).")
+    }
+    return(mergeChannels(mapply(decropImage, croppedChannels, fullChannels,
+      SIMPLIFY = FALSE)))
+  }
   inpixeltype <- croppedImage@pixeltype
   original <- croppedImage
   originalFull <- fullImage
@@ -147,15 +180,22 @@ decropImage <- function(croppedImage, fullImage) {
   # the native code works in float, which rounds values above 2^24. When the
   # output type can hold them (a double or unsigned int cropped image), take
   # the values from the inputs: fullImage's, with the cropped image placed at
-  # the index of its origin, as the native code places it.
-  if (identical(.int_floatingPixelType(original), "double") &&
-    original@components == 1) {
-    corner <- round(antsTransformPhysicalPointToIndex(originalFull,
+  # the index of its origin, as the native code places it: ITK rounds half
+  # a voxel up, and pastes only the voxels that fall inside fullImage.
+  if (identical(.int_floatingPixelType(original), "double")) {
+    corner <- .int_roundHalfUp(antsTransformPhysicalPointToIndex(originalFull,
       antsGetOrigin(original)))
     values <- as.array(originalFull)
-    index <- lapply(seq_along(corner), function(d)
+    target <- lapply(seq_along(corner), function(d)
       corner[d] - 1 + seq_len(dim(original)[d]))
-    values <- do.call(`[<-`, c(list(values), index, list(value = as.array(original))))
+    inside <- lapply(seq_along(target), function(d)
+      target[[d]] >= 1 & target[[d]] <= dim(values)[d])
+    if (all(vapply(inside, any, logical(1)))) {
+      source <- lapply(inside, which)
+      target <- mapply(`[`, target, inside, SIMPLIFY = FALSE)
+      pasted <- do.call(`[`, c(list(as.array(original)), source, drop = FALSE))
+      values <- do.call(`[<-`, c(list(values), target, list(value = pasted)))
+    }
     outimg <- as.antsImage(values, reference = antsImageClone(outimg, "double"))
   }
   antsImageClone(outimg, inpixeltype)
@@ -258,3 +298,8 @@ extractSlice <- function(image, slice, direction, collapseStrategy = 0) {
   types <- vapply(list(...), .int_floatingPixelType, character(1))
   if (any(types == "double")) "double" else "float"
 }
+
+# Round a continuous index as ITK does (half up): round() rounds half to
+# even, so a cropped image half a voxel off was placed one voxel away from
+# where the native code puts it.
+.int_roundHalfUp <- function(x) floor(x + 0.5)
