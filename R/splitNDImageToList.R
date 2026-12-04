@@ -44,14 +44,14 @@ splitNDImageToList <- function(img) {
     }
   }
 
-  # copy headers to new images
+  # copy headers to new images; each slice keeps the origin extractSlice gave
+  # it (its first voxel): one origin for all slices misplaced the slices of
+  # an oblique image
   direction <- antsGetDirection(img)[-mydim, -mydim]
   spacing <- antsGetSpacing(img)[-mydim]
-  origin <- antsGetOrigin(img)[-mydim]
   for (im in newimgs) {
     antsSetDirection(im, direction)
     antsSetSpacing(im, spacing)
-    antsSetOrigin(im, origin)
   }
   return(newimgs)
 }
@@ -81,6 +81,24 @@ mergeListToNDImage <- function(img, imgList) {
   mydim <- img@dimension
   if (img@dimension < 3) {
     stop("Input image dimensionality needs to be 3 or greater")
+  }
+  # every slice must match the first: with more channels in a later slice
+  # the extra channels were dropped
+  for (i in seq_along(imgList)) {
+    if (!is.antsImage(imgList[[i]])) {
+      stop("imgList[[", i, "]] is not an antsImage.")
+    }
+    if (!identical(dim(imgList[[i]]), dim(imgList[[1]])) ||
+      imgList[[i]]@components != imgList[[1]]@components) {
+      stop("imgList[[", i, "]] has dimensions ",
+        paste(dim(imgList[[i]]), collapse = " x "), " and ",
+        imgList[[i]]@components, " channel(s), but imgList[[1]] has ",
+        paste(dim(imgList[[1]]), collapse = " x "), " and ",
+        imgList[[1]]@components, ". All slices must match.")
+    }
+  }
+  if (length(dim(imgList[[1]])) != mydim - 1) {
+    stop("The slices must have one dimension fewer than img.")
   }
   if (imgList[[1]]@components > 1) {
     # assemble each channel, then merge the channels: the array below holds

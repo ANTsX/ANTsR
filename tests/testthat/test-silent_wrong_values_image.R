@@ -1041,3 +1041,39 @@ test_that("jointLabelFusion handles unsigned labels above 2^31 - 1", {
   seg3[seg3 == 2147483648] <- 2^32 - 1
   expect_error(run(seg3, maxLabelPlusOne = TRUE), "largest unsigned int")
 })
+
+test_that("mergeListToNDImage rejects slices that do not match", {
+  img <- makeImage(c(3, 4, 2), 0)
+  two <- mergeChannels(list(makeImage(c(3, 4), 1), makeImage(c(3, 4), 2)))
+  three <- mergeChannels(list(makeImage(c(3, 4), 1), makeImage(c(3, 4), 2),
+    makeImage(c(3, 4), 3)))
+  # the third channel used to be dropped
+  expect_error(mergeListToNDImage(img, list(two, three)),
+    "imgList\\[\\[2\\]\\] has dimensions 3 x 4 and 3 channel")
+  expect_error(mergeListToNDImage(img, list(makeImage(c(3, 4), 1),
+    makeImage(c(4, 3), 1))), "All slices must match")
+})
+
+test_that("slices of an oblique image have their own origins", {
+  img <- makeImage(c(3, 3, 4), as.numeric(1:36))
+  th <- pi / 6
+  antsSetDirection(img, matrix(c(cos(th), 0, -sin(th), 0, 1, 0,
+    sin(th), 0, cos(th)), 3))
+  antsSetOrigin(img, c(10, -4, 0))
+  antsSetSpacing(img, c(1, 1, 4))
+  # every slice reported (10, -4)
+  for (k in 1:4) {
+    first <- antsTransformIndexToPhysicalPoint(img, c(1, 1, k))
+    expect_equal(antsGetOrigin(extractSlice(img, k, 3)), first[1:2])
+    expect_equal(antsGetOrigin(splitNDImageToList(img)[[k]]), first[1:2])
+  }
+  # axis-aligned images keep the input's origin, as before
+  aligned <- makeImage(c(3, 3, 4), 0)
+  antsSetOrigin(aligned, c(10, -4, 3))
+  expect_equal(antsGetOrigin(extractSlice(aligned, 3, 3)), c(10, -4))
+  expect_equal(antsGetOrigin(extractSlice(aligned, 2, 1)), c(-4, 3))
+  # and split followed by merge gives back the volume's header
+  merged <- mergeListToNDImage(img, splitNDImageToList(img))
+  expect_equal(antsGetOrigin(merged), antsGetOrigin(img))
+  expect_equal(as.array(merged), as.array(img))
+})

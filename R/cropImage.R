@@ -185,5 +185,13 @@ extractSlice <- function(image, slice, direction, collapseStrategy = 0) {
     dim(values) <- dim(arr)[-direction]
     outimg <- as.antsImage(values, reference = antsImageClone(outimg, "double"))
   }
-  antsImageClone(outimg, image@pixeltype)
+  outimg <- antsImageClone(outimg, image@pixeltype)
+  # the native code keeps the input's origin, so every slice of an oblique
+  # image had the same origin. Use the physical point of the slice's first
+  # voxel (without the collapsed axis), which for an axis-aligned image is
+  # the same as before.
+  firstVoxel <- antsGetOrigin(image) + antsGetDirection(image)[, direction] *
+    antsGetSpacing(image)[direction] * (slice - 1)
+  antsSetOrigin(outimg, firstVoxel[-direction])
+  outimg
 }
