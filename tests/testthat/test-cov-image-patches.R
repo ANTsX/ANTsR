@@ -166,7 +166,8 @@ test_that("extractImagePatchCoordinates returns index and physical coordinates",
   r2 <- extractImagePatchCoordinates(image = img3, patchSize = c(3, 3, 3), maxNumberOfPatches = 4, randomSeed = 1)
   expect_equal(dim(r1), c(4, 3))
   expect_identical(r1, r2)
-  msk <- makeImage(c(6, 7, 5), 1)
+  # the mask must be on the image's grid
+  msk <- makeImage(c(6, 7, 5), 1, spacing = c(2, 2, 2), origin = c(10, 0, 0))
   rm <- extractImagePatchCoordinates(image = img3, patchSize = c(3, 3, 3),
     maxNumberOfPatches = 4,
     maskImage = msk, randomSeed = 1, cornerCoordinates = FALSE,

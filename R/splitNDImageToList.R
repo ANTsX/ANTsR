@@ -187,8 +187,11 @@ mergeListToNDImage <- function(img, imgList) {
   corners <- t(as.matrix(expand.grid(lapply(dim(reference) - 1,
     function(n) c(0, n)))))
   toVoxels <- direction %*% diag(spacing, length(spacing))
-  expected <- origin + toVoxels %*% corners
-  actual <- antsGetOrigin(image) + antsGetDirection(image) %*%
-    diag(antsGetSpacing(image), length(spacing)) %*% corners
-  all(abs(solve(toVoxels, actual - expected)) <= tolerance)
+  # the displacement of each corner, without adding the origins to the
+  # corner coordinates first: with a large origin and a fine grid that sum
+  # rounded away a 10% spacing difference
+  axisDifference <- antsGetDirection(image) %*%
+    diag(antsGetSpacing(image), length(spacing)) - toVoxels
+  displacement <- (antsGetOrigin(image) - origin) + axisDifference %*% corners
+  all(abs(solve(toVoxels, displacement)) <= tolerance)
 }

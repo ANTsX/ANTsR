@@ -1283,3 +1283,89 @@ test_that("NA in a mask image is outside the mask", {
     expect_equal(c(getNeighborhoodInMask(img, as.array(mask), c(0, 0))), 10)
   }
 })
+
+test_that("crop functions keep values and labels above 2^24", {
+  for (type in c("double", "unsigned int")) {
+    img <- makeImage(c(6, 5), 16777216 + as.numeric(1:30), pixeltype = type)
+    antsSetSpacing(img, c(2, 3))
+    antsSetOrigin(img, c(10, -4))
+    antsSetDirection(img, matrix(c(0, 1, -1, 0), 2))
+    arr <- as.array(img)
+    # a float copy rounded 16777217 to 16777216
+    ci <- cropIndices(img, c(1, 1), c(3, 2))
+    expect_equal(as.array(ci), arr[1:3, 1:2])
+    expect_equal(pixeltype(ci), type)
+    mask <- antsImageClone(img * 0)
+    mask[2:4, 3:4] <- 1
+    cr <- cropImage(img, mask)
+    expect_equal(as.array(cr), arr[2:4, 3:4])
+    expect_equal(as.array(decropImage(cr, img)), arr)
+    expect_equal(as.array(cropImageCenter(img, c(2, 2))), arr[3:4, 2:3])
+  }
+  # the geometry is the native code's (checked on values a float holds)
+  small <- makeImage(c(6, 5), as.numeric(1:30), pixeltype = "double")
+  antsSetOrigin(small, c(10, -4))
+  antsSetDirection(small, matrix(c(0, 1, -1, 0), 2))
+  ref <- cropIndices(antsImageClone(small, "float"), c(2, 3), c(4, 4))
+  out <- cropIndices(small, c(2, 3), c(4, 4))
+  expect_equal(antsGetOrigin(out), antsGetOrigin(ref))
+  expect_equal(antsGetDirection(out), antsGetDirection(ref))
+  # a label above 2^24 is found exactly; a missing label is a clear error
+  lab <- makeImage(c(6, 5), 0, pixeltype = "unsigned int")
+  lab[2:3, 2:3] <- 16777217
+  lab[5, 5] <- 16777216
+  f <- makeImage(c(6, 5), as.numeric(1:30))
+  expect_equal(dim(cropImage(f, lab, 16777217)), c(2L, 2L))
+  expect_error(cropImage(f, lab, 7), "label 7 is not in labelImage")
+})
+
+test_that("grid checks see a spacing difference with a large origin", {
+  ref <- makeImage(c(4, 4), 0)
+  antsSetSpacing(ref, c(2^-32, 2^-32))
+  antsSetOrigin(ref, c(2^20, 2^20))
+  other <- antsImageClone(ref)
+  antsSetSpacing(other, c(1.1 * 2^-32, 2^-32))
+  # 10% of the spacing over three voxels moves the far edge 0.3 voxel
+  expect_false(ANTsR:::.int_onGrid(ref, other))
+  expect_true(ANTsR:::.int_onGrid(ref, antsImageClone(ref)))
+})
+
+test_that("patch masks are checked for every number of patches", {
+  img <- makeImage(c(5, 5), as.numeric(1:25))
+  small <- makeImage(c(3, 3), 1)
+  # one patch accepted a 3 x 3 mask, "all" rejected it
+  for (n in list(1, "all")) {
+    expect_error(extractImagePatches(img, c(1, 1), n, maskImage = small,
+      randomSeed = 1), "dimensions 3 x 3.*same dimensions")
+    expect_error(extractImagePatchCoordinates(img, c(1, 1), n,
+      maskImage = small, randomSeed = 1), "dimensions 3 x 3.*same dimensions")
+  }
+  # a mask translated by a voxel sampled the neighbouring voxel
+  shifted <- makeImage(c(5, 5), 0)
+  antsSetOrigin(shifted, c(-1, 0))
+  shifted[3, 2] <- 1
+  for (n in list(1, "all")) {
+    expect_error(extractImagePatches(img, c(1, 1), n, maskImage = shifted,
+      randomSeed = 1), "not on the image's grid")
+    expect_error(extractImagePatchCoordinates(img, c(1, 1), n,
+      maskImage = shifted, randomSeed = 1), "not on the image's grid")
+  }
+  onGrid <- makeImage(c(5, 5), 0)
+  onGrid[2, 2] <- 1
+  expect_equal(c(extractImagePatches(img, c(1, 1), "all",
+    maskImage = onGrid)[[1]]), 7)
+})
+
+test_that("patch reconstruction keeps double values a float cannot hold", {
+  img <- makeImage(c(4, 4), 1 + 2^-30 * (1:16), pixeltype = "double")
+  mask <- makeImage(c(4, 4), 1) # float
+  p <- extractImagePatches(img, c(2, 2), "all", maskImage = mask)
+  expect_equal(p[[1]][1, 1], 1 + 2^-30)
+  # a float mask rounded 1 + 2^-30 to 1
+  rec <- reconstructImageFromPatches(p, mask, domainImageIsMask = TRUE)
+  expect_equal(pixeltype(rec), "double")
+  expect_identical(as.array(rec), as.array(img))
+  # values a float holds keep a float output
+  pf <- extractImagePatches(makeImage(c(4, 4), as.numeric(1:16)), c(2, 2), "all")
+  expect_equal(pixeltype(reconstructImageFromPatches(pf, mask)), "float")
+})

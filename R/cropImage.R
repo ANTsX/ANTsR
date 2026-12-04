@@ -23,6 +23,20 @@ cropImage <- function(image, labelImage, label = 1) {
     labelImage <- getMask(image)
   }
   labelImage <- check_ants(labelImage)
+  # the native code works in float, which rounds image values and labels
+  # above 2^24 (16777217 became 16777216, and the label 16777217 was not
+  # found). For double and unsigned int images crop to the label's bounding
+  # box (what the native code does) with an exact comparison instead.
+  if (identical(.int_cropComputeType(image, labelImage), "double")) {
+    labels <- as.array(labelImage)
+    where <- which(!is.na(labels) & labels == label, arr.ind = TRUE)
+    if (length(where) == 0) {
+      stop("label ", format(label, scientific = FALSE),
+        " is not in labelImage.")
+    }
+    where <- matrix(where, ncol = length(dim(labels)))
+    return(cropIndices(image, apply(where, 2, min), apply(where, 2, max)))
+  }
   inpixeltype <- image@pixeltype
   if (image@pixeltype != "float") image <- antsImageClone(image, "float")
   if (labelImage@pixeltype != "float") {
@@ -56,6 +70,7 @@ cropImage <- function(image, labelImage, label = 1) {
 #' @export cropIndices
 cropIndices <- function(image, lowerind, upperind) {
   image <- check_ants(image)
+  original <- image
   inpixeltype <- image@pixeltype
   if (image@pixeltype != "float") image <- antsImageClone(image, "float")
   if (image@dimension != length(lowerind) |
@@ -67,18 +82,32 @@ cropIndices <- function(image, lowerind, upperind) {
     stop("lowerind is < 1 or upperind is > dim(image)")
   }
   if (image@components == 1) {
-    return(antsImageClone(ANTsRCore::CropImage(
-      image, image, 1, 2, lowerind, upperind
-    ), inpixeltype))
+    return(antsImageClone(
+      .int_cropIndicesScalar(original, image, lowerind, upperind),
+      inpixeltype
+    ))
   }
   ilist <- splitChannels(image)
+  olist <- splitChannels(original)
   for (k in 1:image@components) {
-    ilist[[k]] <- ANTsRCore::CropImage(
-      ilist[[k]], ilist[[k]], 1, 2,
-      lowerind, upperind
-    )
+    ilist[[k]] <- .int_cropIndicesScalar(olist[[k]], ilist[[k]],
+      lowerind, upperind)
   }
   return(antsImageClone(mergeChannels(ilist), inpixeltype))
+}
+
+# Crop one channel. The native code crops the float copy floatImage, which
+# rounds values above 2^24; for double and unsigned int images keep its
+# geometry but take the values from image itself.
+.int_cropIndicesScalar <- function(image, floatImage, lowerind, upperind) {
+  outimg <- ANTsRCore::CropImage(floatImage, floatImage, 1, 2,
+    lowerind, upperind)
+  if (identical(.int_floatingPixelType(image), "double")) {
+    index <- lapply(seq_along(lowerind), function(d) lowerind[d]:upperind[d])
+    values <- do.call(`[`, c(list(as.array(image)), index, drop = FALSE))
+    outimg <- as.antsImage(values, reference = antsImageClone(outimg, "double"))
+  }
+  outimg
 }
 
 
@@ -104,6 +133,8 @@ decropImage <- function(croppedImage, fullImage) {
   croppedImage <- check_ants(croppedImage)
   fullImage <- check_ants(fullImage)
   inpixeltype <- croppedImage@pixeltype
+  original <- croppedImage
+  originalFull <- fullImage
   if (croppedImage@pixeltype != "float") {
     croppedImage <- antsImageClone(croppedImage, "float")
   }
@@ -113,6 +144,20 @@ decropImage <- function(croppedImage, fullImage) {
   outimg <- ANTsRCore::CropImage(
     croppedImage, fullImage, 1, 1, NULL, NULL
   )
+  # the native code works in float, which rounds values above 2^24. When the
+  # output type can hold them (a double or unsigned int cropped image), take
+  # the values from the inputs: fullImage's, with the cropped image placed at
+  # the index of its origin, as the native code places it.
+  if (identical(.int_floatingPixelType(original), "double") &&
+    original@components == 1) {
+    corner <- round(antsTransformPhysicalPointToIndex(originalFull,
+      antsGetOrigin(original)))
+    values <- as.array(originalFull)
+    index <- lapply(seq_along(corner), function(d)
+      corner[d] - 1 + seq_len(dim(original)[d]))
+    values <- do.call(`[<-`, c(list(values), index, list(value = as.array(original))))
+    outimg <- as.antsImage(values, reference = antsImageClone(outimg, "double"))
+  }
   antsImageClone(outimg, inpixeltype)
 }
 
@@ -203,4 +248,13 @@ extractSlice <- function(image, slice, direction, collapseStrategy = 0) {
     antsGetSpacing(image)[direction] * (slice - 1)
   antsSetOrigin(outimg, firstVoxel[-direction])
   outimg
+}
+
+
+# The floating type the native crop code would need: "double" when any of the
+# images is double or unsigned int (a float copy rounds values above 2^24),
+# else "float".
+.int_cropComputeType <- function(...) {
+  types <- vapply(list(...), .int_floatingPixelType, character(1))
+  if (any(types == "double")) "double" else "float"
 }

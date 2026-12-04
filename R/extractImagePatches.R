@@ -59,6 +59,7 @@
 extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
   strideLength = 1, maskImage = NULL, randomSeed, returnAsArray = FALSE, randomize=TRUE )
 {
+  .int_checkPatchMask( image, maskImage )
   if ( ! missing( randomSeed ) )
     {
     set.seed( randomSeed )
@@ -311,6 +312,7 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
   strideLength = 1, maskImage = NULL, physicalCoordinates = TRUE,
   cornerCoordinates = TRUE, randomSeed, randomize=TRUE  )
 {
+  .int_checkPatchMask( image, maskImage )
 
   # Indices are 1-based (R array convention, consistent with
   # extractImagePatches() and antsTransformIndexToPhysicalPoint()),
@@ -491,4 +493,35 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
       drop = FALSE]
     }
   corners
+}
+
+
+# The mask of extractImagePatches() and extractImagePatchCoordinates() is
+# read voxel for voxel, so it must have the image's size and, if it is an
+# image, lie on the image's grid. Checked for every number of patches: only
+# "all" checked the size, and a mask translated by a voxel sampled the
+# neighbouring voxel. An array of the image's size is read in its voxel
+# space.
+.int_checkPatchMask <- function( image, maskImage )
+{
+  if( is.null( maskImage ) )
+    {
+    return( invisible( NULL ) )
+    }
+  if( !identical( as.integer( dim( maskImage ) ), as.integer( dim( image ) ) ) )
+    {
+    stop( "maskImage has dimensions ", paste( dim( maskImage ), collapse = " x " ),
+      " but image has ", paste( dim( image ), collapse = " x " ),
+      "; the mask and the image must have the same dimensions.",
+      call. = FALSE )
+    }
+  if( is.antsImage( maskImage ) && is.antsImage( image ) &&
+    !.int_onGrid( image, maskImage ) )
+    {
+    stop( "maskImage is not on the image's grid: its spacing, origin and ",
+      "direction must match the image's. Resample it first, e.g. with ",
+      "resampleImageToTarget( maskImage, image, \"nearestNeighbor\" ).",
+      call. = FALSE )
+    }
+  invisible( NULL )
 }

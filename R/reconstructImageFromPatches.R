@@ -16,8 +16,9 @@
 #'
 #' @return an ANTs image with the geometry of \code{domainImage}.  Its pixel
 #' type is \code{"float"}, or \code{"double"} when \code{domainImage} is
-#' double or unsigned int or a patch value exceeds 2^24 in magnitude, so an
-#' integer mask of any type does not truncate or round the patch values.  An empty
+#' double or unsigned int or a patch value cannot be stored exactly in a
+#' float (e.g. beyond 2^24, or 1 + 2^-30), so a mask of any type does not
+#' truncate or round the patch values.  An empty
 #' list of patches (with \code{domainImageIsMask = TRUE}) gives an image of
 #' zeros, with the number of channels \code{extractImagePatches()} recorded
 #' on the list.
@@ -50,13 +51,15 @@ reconstructImageFromPatches <- function( patches, domainImage,
 
   # the domain image (or mask) gives only the geometry: the output is
   # floating point so the averaged patch values are kept: double for a
-  # double or unsigned int domain image, or for patch values beyond 2^24
-  # (float would round such labels), whatever the mask's pixel type
-  patchRange <- if( isListPatches )
-    vapply( patches, function( p ) max( c( 0, abs( p ) ), na.rm = TRUE ), 0 )
-    else patches
-  outputPixelType <- .int_floatingPixelType( domainImage, patchRange )
-  rm( patchRange )
+  # double or unsigned int domain image, or for patch values a float cannot
+  # hold exactly (labels beyond 2^24, or values such as 1 + 2^-30 from a
+  # double image, which a float mask rounded to 1), whatever the mask's
+  # pixel type
+  patchesFitFloat <- if( isListPatches )
+    all( vapply( patches, .int_fitsInFloat, logical( 1 ) ) )
+    else .int_fitsInFloat( patches )
+  outputPixelType <- if( patchesFitFloat )
+    .int_floatingPixelType( domainImage ) else "double"
   # (as.antsImage( reference = ) would take the reference's pixel type)
   asOutputImage <- function( array, components )
     {
@@ -205,4 +208,19 @@ reconstructImageFromPatches <- function( patches, domainImage,
     }
 
   return( reconstructedImage )
+}
+
+
+# Whether every finite value can be stored in a float without change.
+.int_fitsInFloat <- function( values )
+{
+  values <- as.numeric( values )
+  values <- values[is.finite( values )]
+  if( length( values ) == 0 )
+    {
+    return( TRUE )
+    }
+  asFloat <- readBin( writeBin( values, raw(), size = 4 ), "double",
+    size = 4, n = length( values ) )
+  isTRUE( all( asFloat == values ) )
 }
