@@ -149,19 +149,26 @@ jointLabelFusion <- function(
       }
     }
     inlabs <- sort(unique(labelList[[1]][targetIMask == 1]))
-    labsum <- labelList[[1]]
+    # voxels with a label in any atlas. A logical OR, not a sum: the sum of
+    # two unsigned char 128 labels wrapped to 0 and dropped those voxels
+    anyLabel <- labelList[[1]] != 0
     for (n in seq_along(labelList)[-1]) {
       inlabs <- sort(unique(c(inlabs, labelList[[n]][targetIMask == 1])))
-      labsum <- labsum + labelList[[n]]
+      anyLabel <- anyLabel | (labelList[[n]] != 0)
     }
     maxLab <- max(inlabs)
     if (maxLabelPlusOne) {
-      for (n in 1:length(labelList)) {
-        labelList[[n]][labelList[[n]] == 0] <- maxLab + 1
-      }
+      # work on copies in the label type used below: assigning into the
+      # caller's images changed them in place, and maxLab + 1 = 256 would
+      # wrap to 0 in an unsigned char image
+      labelList <- lapply(labelList, function(x) {
+        x <- antsImageClone(x, segpixtype)
+        x[x == 0] <- maxLab + 1
+        x
+      })
     }
     mymask <- antsImageClone(targetIMask)
-    mymask[labsum == 0] <- 0
+    mymask[anyLabel == 0] <- 0
   } else {
     mymask <- (targetIMask)
   }

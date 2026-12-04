@@ -406,7 +406,9 @@ setMethod(
   } else {
     "float"
   }
-  ndim <- length(dim(object))
+  # the spatial axes only: for a multichannel image the array's first axis is
+  # the channel axis, and counting it shifted spacing and origin
+  ndim <- length(dim(object)) - (reference@components > 1)
   return(ANTsRCore::antsImage_asantsImage(
     object, pixeltype,
     antsGetSpacing(reference)[seq_len(ndim)],

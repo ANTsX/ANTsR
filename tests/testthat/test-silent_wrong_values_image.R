@@ -871,3 +871,85 @@ test_that("matrixToImages gives every row the same pixel type", {
     expect_equal(sort(unique(c(merged))), c(3, 16777217))
   }
 })
+
+test_that("jointLabelFusion keeps a label of 128 shared by unsigned char atlases", {
+  set.seed(1)
+  seg <- matrix(0, 12, 12)
+  seg[4:9, 4:9] <- 128
+  int <- as.antsImage(seg / 128 + matrix(rnorm(144, sd = 0.05), 12, 12))
+  atlases <- list(antsImageClone(int), antsImageClone(int))
+  labels <- list(as.antsImage(seg, pixeltype = "unsigned char"),
+    as.antsImage(seg, pixeltype = "unsigned char"))
+  mask <- as.antsImage(matrix(1, 12, 12))
+  # 128 + 128 wrapped to 0 in the label sum, so the voxels left the mask
+  out <- suppressMessages(jointLabelFusion(int, mask, atlases, rad = 1,
+    labelList = labels, rSearch = 1, usecor = TRUE))
+  expect_true(all(as.array(out$segmentation)[seg == 128] == 128))
+  # maxLabelPlusOne works on copies, not the caller's label images
+  seg2 <- seg
+  seg2[4:9, 7:9] <- 2
+  seg2[seg2 == 128] <- 1
+  labels <- list(as.antsImage(seg2, pixeltype = "unsigned char"),
+    as.antsImage(seg2, pixeltype = "unsigned char"))
+  suppressMessages(jointLabelFusion(int, mask, atlases, rad = 1,
+    labelList = labels, rSearch = 1, usecor = TRUE, maxLabelPlusOne = TRUE))
+  expect_equal(as.array(labels[[1]]), seg2)
+  expect_equal(as.array(labels[[2]]), seg2)
+})
+
+test_that("labelImageRegistration keeps large adjacent landmark labels apart", {
+  lab <- matrix(0, 20, 20)
+  lab[4:5, 4:5] <- 3
+  lab[15:16, 5:6] <- 16777216
+  lab[6:7, 15:16] <- 16777217 # the same as 16777216 in float
+  img <- as.antsImage(lab, pixeltype = "unsigned int")
+  prefix <- file.path(tempdir(), "lirLarge")
+  on.exit(unlink(Sys.glob(paste0(prefix, "*"))))
+  res <- labelImageRegistration(img, img, typeOfDeformableTransform = NULL,
+    outputPrefix = prefix)
+  tx <- readAntsrTransform(res$fwdtransforms[1])
+  expect_equal(getAntsrTransformParameters(tx), c(1, 0, 0, 1, 0, 0),
+    tolerance = 1e-4)
+})
+
+test_that("extractSlice and splitNDImageToList keep values above 2^24", {
+  vals <- 16777216 + c(1, 3, 5, 7, 9, 11, 13, 15) + rep(c(0, 16), each = 8)
+  for (type in c("double", "unsigned int")) {
+    img <- makeImage(c(2, 2, 2, 2), vals, pixeltype = type)
+    arr <- as.array(img)
+    # a float copy rounded 16777217 to 16777216
+    split <- splitNDImageToList(img)
+    expect_equal(as.array(split[[2]]), arr[, , , 2])
+    expect_equal(pixeltype(split[[2]]), type)
+    for (direction in 1:4) {
+      index <- rep(list(TRUE), 4)
+      index[[direction]] <- 2
+      expected <- do.call(`[`, c(list(arr), index))
+      expect_equal(as.array(extractSlice(img, 2, direction)), expected)
+    }
+  }
+  # the geometry is the native slice's
+  img <- makeImage(c(3, 4, 5), 16777217, pixeltype = "double")
+  antsSetSpacing(img, c(2, 3, 4))
+  antsSetOrigin(img, c(1, -2, 7))
+  s <- extractSlice(img, 2, 2)
+  ref <- extractSlice(antsImageClone(img, "float"), 2, 2)
+  expect_equal(dim(s), c(3, 5))
+  expect_equal(antsGetSpacing(s), antsGetSpacing(ref))
+  expect_equal(antsGetOrigin(s), antsGetOrigin(ref))
+  expect_equal(antsGetDirection(s), antsGetDirection(ref))
+  expect_true(all(as.array(s) == 16777217))
+})
+
+test_that("unary minus and Math functions keep multichannel geometry", {
+  img <- mergeChannels(list(makeImage(c(2, 2), 1:4), makeImage(c(2, 2), 5:8)))
+  antsSetSpacing(img, c(2, 3))
+  antsSetOrigin(img, c(11, -4))
+  for (out in list(-img, log1p(img), img * 2, img + img)) {
+    expect_equal(antsGetSpacing(out), c(2, 3))
+    expect_equal(antsGetOrigin(out), c(11, -4))
+    expect_equal(out@components, 2L)
+  }
+  expect_equal(as.array(-img), -as.array(img))
+  expect_equal(as.array(log1p(img)), log1p(as.array(img)), tolerance = 1e-6)
+})
