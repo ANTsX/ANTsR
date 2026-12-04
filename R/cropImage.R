@@ -141,9 +141,6 @@ decropImage <- function(croppedImage, fullImage) {
 #' @export extractSlice
 extractSlice <- function(image, slice, direction, collapseStrategy = 0) {
   image <- check_ants(image)
-  inpixeltype <- image@pixeltype
-  original <- image
-  if (image@pixeltype != "float") image <- antsImageClone(image, "float")
   if (image@dimension < 3) stop("can't extract 1-d image")
   if (direction > image@dimension) {
     stop("dimensionality and index length dont match")
@@ -151,18 +148,42 @@ extractSlice <- function(image, slice, direction, collapseStrategy = 0) {
   if (collapseStrategy != 0 && collapseStrategy != 1 && collapseStrategy != 2) {
     stop("collapseStrategy must be 0, 1, or 2.")
   }
-  outimg <- ANTsRCore::ExtractSlice(image, slice - 1, direction - 1, collapseStrategy)
+  if (image@components > 1) {
+    # the native code slices scalar images: a multichannel image was sliced
+    # as a scalar one, and cloning the result as multichannel crashed R
+    return(mergeChannels(lapply(splitChannels(image), .int_extractSlice,
+      slice = slice, direction = direction,
+      collapseStrategy = collapseStrategy
+    )))
+  }
+  .int_extractSlice(image, slice, direction, collapseStrategy)
+}
+
+# Slice a scalar image. floatImage (a float copy of image) and arr
+# (as.array(image)) can be passed in so that a caller taking many slices,
+# such as splitNDImageToList(), makes them once instead of once per slice.
+.int_extractSlice <- function(image, slice, direction, collapseStrategy,
+                              floatImage = NULL, arr = NULL) {
+  if (is.null(floatImage)) {
+    floatImage <- if (image@pixeltype == "float") {
+      image
+    } else {
+      antsImageClone(image, "float")
+    }
+  }
+  outimg <- ANTsRCore::ExtractSlice(
+    floatImage, slice - 1, direction - 1, collapseStrategy
+  )
   # the native code slices only float images, which rounds values above 2^24
   # (16777217 became 16777216). For double and unsigned int images keep its
   # geometry but take the values from the input itself.
-  if (original@components == 1 &&
-    identical(.int_floatingPixelType(original), "double")) {
-    arr <- as.array(original)
+  if (identical(.int_floatingPixelType(image), "double")) {
+    if (is.null(arr)) arr <- as.array(image)
     index <- lapply(dim(arr), seq_len)
     index[[direction]] <- slice
     values <- do.call(`[`, c(list(arr), index, drop = FALSE))
     dim(values) <- dim(arr)[-direction]
     outimg <- as.antsImage(values, reference = antsImageClone(outimg, "double"))
   }
-  antsImageClone(outimg, inpixeltype)
+  antsImageClone(outimg, image@pixeltype)
 }

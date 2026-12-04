@@ -953,3 +953,42 @@ test_that("unary minus and Math functions keep multichannel geometry", {
   expect_equal(as.array(-img), -as.array(img))
   expect_equal(as.array(log1p(img)), log1p(as.array(img)), tolerance = 1e-6)
 })
+
+test_that("jointLabelFusion(maxLabelPlusOne = TRUE) keeps the highest label", {
+  set.seed(1)
+  seg <- matrix(0, 12, 12)
+  seg[3:6, 3:9] <- 2
+  seg[8:10, 3:9] <- 10
+  int <- as.antsImage(seg / 10 + matrix(rnorm(144, sd = 0.05), 12, 12))
+  labels <- list(as.antsImage(seg), as.antsImage(seg))
+  mask <- as.antsImage(matrix(1, 12, 12))
+  # the background voxels are outside the fusion mask, so there is no
+  # synthetic background class; dropping the highest class erased label 10
+  out <- suppressMessages(jointLabelFusion(int, mask, list(int, int),
+    rad = 1, labelList = labels, rSearch = 1, usecor = TRUE,
+    maxLabelPlusOne = TRUE))
+  expect_equal(sort(unique(c(as.array(out$segmentation)))), c(0, 2, 10))
+  expect_true(all(as.array(out$segmentation)[seg == 10] == 10))
+  # a single foreground label used to leave no labels at all
+  seg1 <- (seg > 0) * 1
+  out <- suppressMessages(jointLabelFusion(int, mask, list(int, int),
+    rad = 1, labelList = list(as.antsImage(seg1), as.antsImage(seg1)),
+    rSearch = 1, usecor = TRUE, maxLabelPlusOne = TRUE))
+  expect_equal(as.array(out$segmentation), seg1)
+})
+
+test_that("extractSlice slices multichannel images channel by channel", {
+  a <- makeImage(c(3, 4, 5), as.numeric(1:60))
+  b <- makeImage(c(3, 4, 5), as.numeric(101:160))
+  img <- mergeChannels(list(a, b))
+  # this crashed R
+  s <- extractSlice(img, 2, 3)
+  expect_equal(s@components, 2L)
+  expect_equal(dim(s), c(3L, 4L))
+  ch <- splitChannels(s)
+  expect_equal(as.array(ch[[1]]), as.array(extractSlice(a, 2, 3)))
+  expect_equal(as.array(ch[[2]]), as.array(extractSlice(b, 2, 3)))
+  split <- splitNDImageToList(img)
+  expect_length(split, 5)
+  expect_equal(as.array(splitChannels(split[[2]])[[2]]), as.array(ch[[2]]))
+})

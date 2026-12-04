@@ -269,11 +269,19 @@ jointLabelFusion <- function(
       jlfmask = mymask
     ))
   } else {
-    themaxlab <- which(segmentation_numbers == max(segmentation_numbers))
-    backgroundProb <- probimgs[[themaxlab]]
-    segmentation_numbers <- segmentation_numbers[-themaxlab]
-    probsout <- probsout[-themaxlab]
-    probimgs <- probimgs[-themaxlab]
+    # the synthetic background class is maxLab + 1, and it has no probability
+    # image when no background voxel is in the mask. Dropping the highest
+    # class regardless erased the highest real label (and, with one
+    # foreground label, left no labels at all).
+    themaxlab <- which(segmentation_numbers == maxLab + 1)
+    if (length(themaxlab) == 1) {
+      backgroundProb <- probimgs[[themaxlab]]
+      segmentation_numbers <- segmentation_numbers[-themaxlab]
+      probsout <- probsout[-themaxlab]
+      probimgs <- probimgs[-themaxlab]
+    } else {
+      backgroundProb <- probimgs[[1]] * 0
+    }
     segmat <- imageListToMatrix(probimgs, mymask)
     fgndProb <- colSums(segmat)
     finalsegvec <- apply(segmat, FUN = which.max, MARGIN = 2)

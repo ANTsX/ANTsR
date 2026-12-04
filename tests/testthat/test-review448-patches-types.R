@@ -309,3 +309,18 @@ test_that("fractional strides are rejected for extraction and reconstruction", {
     as.array(reconstructImageFromPatches(patches, img, strideLength = 2L))
   )
 })
+
+test_that("an empty patch list with a mask that has patches is an error", {
+  img <- as.antsImage(matrix((1:16) / 16, 4))
+  empty <- antsImageClone(img * 0, "unsigned char")
+  full <- antsImageClone(img * 0 + 1, "unsigned char")
+  # as for the equivalent empty array, the list does not fit this mask
+  for (asArray in c(FALSE, TRUE)) {
+    p <- extractImagePatches(img, c(2, 2), "all", maskImage = empty,
+      returnAsArray = asArray)
+    expect_error(
+      reconstructImageFromPatches(p, full, domainImageIsMask = TRUE),
+      "0 patches.*9 patch positions"
+    )
+  }
+})

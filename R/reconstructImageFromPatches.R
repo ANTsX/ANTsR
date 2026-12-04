@@ -78,6 +78,23 @@ reconstructImageFromPatches <- function( patches, domainImage,
     # extractImagePatches() records the dimensions of a patch on an empty
     # list, so a multi-channel image keeps its channels
     patchDimension <- attr( patches, "patchDimension" )
+    # with the recorded patch size, check that this mask really has no patch
+    # positions: with another mask the empty list is the wrong input, as it
+    # is for an empty array of patches
+    if( length( patchDimension ) >= dimensionality )
+      {
+      corners <- .patchGridCorners( imageSize,
+        patchDimension[seq_len( dimensionality )], strideLength,
+        maskArray = as.array( domainImage ) )
+      if( nrow( corners ) > 0 )
+        {
+        stop( "There are 0 patches, but strideLength = ",
+          paste( strideLength, collapse = " x " ), " and the mask give ",
+          nrow( corners ), " patch positions. Use the strideLength ",
+          "(and mask) that were passed to extractImagePatches().",
+          call. = FALSE )
+        }
+      }
     components <- if( length( patchDimension ) > dimensionality )
       patchDimension[dimensionality + 1] else 1
     if( components == 1 )

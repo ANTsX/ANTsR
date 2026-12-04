@@ -24,8 +24,20 @@ splitNDImageToList <- function(img) {
 
   # put matrix to a list
   newimgs <- list()
-  for (z in 1:mydimv[mydim]) {
-    newimgs[[z]] <- extractSlice(img, z, mydim)
+  if (img@components > 1) {
+    for (z in 1:mydimv[mydim]) {
+      newimgs[[z]] <- extractSlice(img, z, mydim)
+    }
+  } else {
+    # the float copy for the native slicer, and for double and unsigned int
+    # images the exact values, are made once rather than once per slice
+    floatImg <- if (img@pixeltype == "float") img else antsImageClone(img, "float")
+    arr <- if (identical(.int_floatingPixelType(img), "double")) as.array(img)
+    for (z in 1:mydimv[mydim]) {
+      newimgs[[z]] <- .int_extractSlice(img, z, mydim, 0,
+        floatImage = floatImg, arr = arr
+      )
+    }
   }
 
   # copy headers to new images
