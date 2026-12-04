@@ -1122,3 +1122,131 @@ test_that("mergeListToNDImage rejects slices on another grid", {
   merged <- mergeListToNDImage(ob, splitNDImageToList(ob))
   expect_equal(as.array(merged), as.array(ob))
 })
+
+test_that("mergeListToNDImage measures slice offsets in voxels", {
+  # a 1e-8 shift on a unit grid near 0 is no shift
+  img <- makeImage(c(3, 4, 2), 0)
+  a <- makeImage(c(3, 4), 1)
+  b <- makeImage(c(3, 4), 2)
+  antsSetOrigin(b, c(1e-8, 0))
+  expect_equal(dim(mergeListToNDImage(img, list(a, b))), c(3L, 4L, 2L))
+  # a 0.08 shift on a 0.01 grid at 10000 is eight voxels
+  fine <- makeImage(c(3, 4, 2), 0)
+  antsSetSpacing(fine, c(0.01, 0.01, 1))
+  antsSetOrigin(fine, c(10000, 10000, 0))
+  a <- makeImage(c(3, 4), 1)
+  b <- makeImage(c(3, 4), 2)
+  for (s in list(a, b)) {
+    antsSetSpacing(s, c(0.01, 0.01))
+    antsSetOrigin(s, c(10000, 10000))
+  }
+  expect_equal(dim(mergeListToNDImage(fine, list(a, b))), c(3L, 4L, 2L))
+  antsSetOrigin(b, c(10000.08, 10000))
+  expect_error(mergeListToNDImage(fine, list(a, b)), "not on the grid")
+})
+
+test_that("mergeListToNDImage keeps the slices' orientation", {
+  rot <- matrix(c(0, 1, -1, 0), 2) # 90 degrees
+  slices <- lapply(1:2, function(k) {
+    s <- makeImage(c(3, 3), 0)
+    s[1, 2] <- k
+    antsSetDirection(s, rot)
+    s
+  })
+  merged <- mergeListToNDImage(makeImage(c(3, 3, 2), 0), slices)
+  expect_equal(antsGetDirection(merged)[1:2, 1:2], rot)
+  # the voxel keeps its physical position
+  p <- antsTransformIndexToPhysicalPoint(slices[[1]], c(1, 2))
+  q <- antsTransformIndexToPhysicalPoint(merged, c(1, 2, 1))
+  expect_equal(q[1:2], c(p))
+  expect_equal(as.array(merged)[1, 2, ], c(1, 2))
+})
+
+test_that("getNeighborhoodInMask rejects a mask on another grid", {
+  img <- makeImage(c(6, 4), as.numeric(1:24))
+  mask <- makeImage(c(6, 4), 0)
+  antsSetOrigin(mask, c(-1, 0))
+  mask[3, 2] <- 1 # physical point (1, 1), where img holds 8
+  # this returned 7, the image value at the mask's array index
+  expect_error(getNeighborhoodInMask(img, mask, c(0, 0)), "not on the image's grid")
+  onGrid <- makeImage(c(6, 4), 0)
+  onGrid[2, 2] <- 1
+  expect_equal(c(getNeighborhoodInMask(img, onGrid, c(0, 0))), 8)
+})
+
+test_that("getNeighborhoodInMask reads an array mask in the image's voxel space", {
+  img <- makeImage(c(6, 4), as.numeric(1:24))
+  antsSetSpacing(img, c(2, 3))
+  antsSetOrigin(img, c(5, -5))
+  m <- array(0, c(6, 4))
+  m[2, 2] <- 0.5
+  m[5, 3] <- NA
+  expect_equal(c(getNeighborhoodInMask(img, m, c(0, 0))), 8)
+  expect_equal(c(getNeighborhoodInMask(img, m > 0, c(0, 0))), 8)
+  # the same as the equivalent mask image
+  maskImg <- antsImageClone(img * 0)
+  maskImg[2, 2] <- 1
+  expect_equal(getNeighborhoodInMask(img, m > 0, c(1, 1), spatial.info = TRUE),
+    getNeighborhoodInMask(img, maskImg, c(1, 1), spatial.info = TRUE))
+  expect_error(getNeighborhoodInMask(img, array(1, c(4, 4)), c(0, 0)),
+    "mask has dimensions 4 x 4 but image has 6 x 4")
+})
+
+test_that("matrix2timeseries reconstructs frames when time has a spatial component", {
+  ref <- makeImage(c(3, 3, 2, 2), as.numeric(1:36))
+  dir4 <- diag(4)
+  dir4[1, 4] <- -0.5 # the fourth axis leans into x
+  antsSetDirection(ref, dir4)
+  mask <- makeImage(c(3, 3, 2), 1)
+  mat <- timeseries2matrix(ref, mask)
+  # every frame from matrixToImages() has the mask's origin; the merge check
+  # expected frame 2 to be shifted by -0.5 and rejected it
+  out <- matrix2timeseries(ref, mask, mat)
+  expect_equal(as.array(out), as.array(ref))
+  expect_equal(antsGetDirection(out), dir4)
+})
+
+test_that("getNeighborhoodInMask needs a whole radius per dimension", {
+  img <- makeImage(c(5, 5), as.numeric(1:25))
+  m <- img * 0
+  m[2, 3] <- 1
+  # a fractional radius gave one sample and rows of zeros
+  expect_error(getNeighborhoodInMask(img, m, c(0.5, 0)), "whole numbers")
+  expect_error(getNeighborhoodInMask(img, m, c(-1, 0)), "whole numbers")
+  expect_error(getNeighborhoodInMask(img, m, 1), "2 whole numbers")
+  expect_equal(dim(getNeighborhoodInMask(img, m, c(1, 0))), c(3L, 1L))
+})
+
+test_that("physical neighborhood offsets follow the image direction", {
+  img <- makeImage(c(5, 5), as.numeric(1:25))
+  antsSetSpacing(img, c(2, 3))
+  antsSetOrigin(img, c(10, -4))
+  antsSetDirection(img, matrix(c(0, 1, -1, 0), 2))
+  m <- img * 0
+  m[2, 3] <- 1
+  n <- getNeighborhoodInMask(img, m, c(1, 1), physical.coordinates = TRUE,
+    spatial.info = TRUE)
+  center <- antsTransformIndexToPhysicalPoint(img, c(2, 3))
+  expect_equal(c(n$indices), c(center))
+  # every offset leads to the physical point of its neighbor
+  vox <- getNeighborhoodInMask(img, m, c(1, 1), spatial.info = TRUE)$offsets
+  for (k in seq_len(nrow(vox))) {
+    expect_equal(c(center) + n$offsets[k, ],
+      c(antsTransformIndexToPhysicalPoint(img, c(2, 3) + vox[k, ])))
+  }
+})
+
+test_that("imageDomainToSpatialMatrix gives each voxel's physical point once", {
+  img <- makeImage(c(4, 3), 0)
+  antsSetSpacing(img, c(2, 3))
+  antsSetOrigin(img, c(5, -2))
+  antsSetDirection(img, matrix(c(0, 1, -1, 0), 2))
+  m <- img * 0
+  m[2, 1] <- 1 # the voxel at (5, 0)
+  m[3, 2] <- 1
+  sp <- imageDomainToSpatialMatrix(img, m)
+  expected <- rbind(antsTransformIndexToPhysicalPoint(img, c(2, 1)),
+    antsTransformIndexToPhysicalPoint(img, c(3, 2)))
+  expect_equal(unname(sp), unname(expected))
+  expect_equal(nrow(imageDomainToSpatialMatrix(img)), 12L)
+})

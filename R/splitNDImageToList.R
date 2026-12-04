@@ -104,14 +104,17 @@ mergeListToNDImage <- function(img, imgList) {
   # the same spacing and direction, and its origin where the volume's last
   # axis puts it (the same origin for a time series). A slice on another
   # grid was stacked onto the first one's without notice.
-  sameNumbers <- function(a, b) isTRUE(all.equal(a, b, tolerance = 1e-5,
-    check.attributes = FALSE))
+  # Two conventions are accepted: every slice at the first one's origin (as
+  # matrixToImages() gives the frames of a time series, also when the last
+  # axis has a spatial component), or each slice at its own first voxel (as
+  # extractSlice() gives for an oblique stack).
   step <- (antsGetDirection(img)[, mydim] * tail(antsGetSpacing(img), 1))[-mydim]
-  for (i in seq_along(imgList)[-1]) {
+  others <- seq_along(imgList)[-1]
+  sameOrigin <- all(vapply(others, function(i)
+    .int_onGrid(imgList[[1]], imgList[[i]]), logical(1)))
+  for (i in if (sameOrigin) integer(0) else others) {
     expectedOrigin <- antsGetOrigin(imgList[[1]]) + (i - 1) * step
-    if (!sameNumbers(antsGetSpacing(imgList[[i]]), antsGetSpacing(imgList[[1]])) ||
-      !sameNumbers(antsGetDirection(imgList[[i]]), antsGetDirection(imgList[[1]])) ||
-      !sameNumbers(antsGetOrigin(imgList[[i]]), expectedOrigin)) {
+    if (!.int_onGrid(imgList[[1]], imgList[[i]], expectedOrigin)) {
       stop("imgList[[", i, "]] is not on the grid of imgList[[1]] and img: ",
         "its spacing (", paste(signif(antsGetSpacing(imgList[[i]]), 6), collapse = ", "),
         ") or direction must match imgList[[1]]'s, and its origin (",
@@ -148,6 +151,11 @@ mergeListToNDImage <- function(img, imgList) {
   }
   iarr <- as.antsImage(iarr, pixeltype = pixeltype)
   antsCopyImageInfo(img, iarr)
+  # the spatial axes take the slices' orientation, as they take their
+  # spacing and origin: img's direction alone turned rotated slices
+  direction <- antsGetDirection(img)
+  direction[-mydim, -mydim] <- antsGetDirection(imgList[[1]])
+  antsSetDirection(iarr, direction)
   antsSetSpacing(
     iarr,
     c(antsGetSpacing(imgList[[1]]), tail(antsGetSpacing(img), 1))
@@ -157,4 +165,29 @@ mergeListToNDImage <- function(img, imgList) {
     c(antsGetOrigin(imgList[[1]]), tail(antsGetOrigin(img), 1))
   )
   return(iarr)
+}
+
+
+# Whether image lies on the grid of reference: the same spacing (relative to
+# the spacing) and direction, and its origin at `origin` (reference's own by
+# default). The origin offset is measured in voxels of reference, so the
+# check does not depend on where the grid sits or how fine it is (an
+# absolute or relative tolerance on the coordinates accepted a shift of
+# eight voxels on a fine grid far from 0).
+.int_onGrid <- function(reference, image, origin = antsGetOrigin(reference),
+                        tolerance = 1e-3) {
+  spacing <- antsGetSpacing(reference)
+  direction <- antsGetDirection(reference)
+  if (length(antsGetSpacing(image)) != length(spacing)) {
+    return(FALSE)
+  }
+  if (any(abs(antsGetSpacing(image) - spacing) > tolerance * 1e-2 * spacing)) {
+    return(FALSE)
+  }
+  if (any(abs(antsGetDirection(image) - direction) > tolerance * 1e-2)) {
+    return(FALSE)
+  }
+  voxelOffset <- solve(direction %*% diag(spacing, length(spacing)),
+    antsGetOrigin(image) - origin)
+  all(abs(voxelOffset) <= tolerance)
 }
