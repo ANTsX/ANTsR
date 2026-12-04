@@ -1077,3 +1077,48 @@ test_that("slices of an oblique image have their own origins", {
   expect_equal(antsGetOrigin(merged), antsGetOrigin(img))
   expect_equal(as.array(merged), as.array(img))
 })
+
+test_that("extractSlice rejects fractional or out-of-range indices", {
+  img <- makeImage(c(3, 3, 4), as.numeric(1:36))
+  # slice = 2.5 gave slice 2's voxels with an origin between the slices
+  expect_error(extractSlice(img, 2.5, 3), "slice must be a whole number")
+  expect_error(extractSlice(img, 0, 3), "slice must be a whole number from 1 to 4")
+  expect_error(extractSlice(img, 5, 3), "from 1 to 4")
+  expect_error(extractSlice(img, c(1, 2), 3), "slice must be")
+  expect_error(extractSlice(img, 1, 2.5), "direction must be")
+  expect_error(extractSlice(img, 1, 4), "direction must be")
+  expect_equal(as.array(extractSlice(img, 2, 3)), as.array(img)[, , 2])
+})
+
+test_that("getNeighborhoodInMask rejects a mask of another size", {
+  img <- makeImage(c(6, 4), as.numeric(1:24))
+  mask <- makeImage(c(4, 4), 0)
+  mask[1, 2] <- 1
+  # this read the voxel at the mask's linear index, 5 instead of 7
+  expect_error(getNeighborhoodInMask(img, mask, c(0, 0)),
+    "mask has dimensions 4 x 4 but image has 6 x 4")
+  mask6 <- makeImage(c(6, 4), 0)
+  mask6[1, 2] <- 1
+  expect_equal(c(getNeighborhoodInMask(img, mask6, c(0, 0))), 7)
+})
+
+test_that("mergeListToNDImage rejects slices on another grid", {
+  img <- makeImage(c(3, 4, 2), 0)
+  a <- makeImage(c(3, 4), 1)
+  b <- makeImage(c(3, 4), 2)
+  antsSetSpacing(b, c(2, 3))
+  expect_error(mergeListToNDImage(img, list(a, b)), "not on the grid")
+  b <- makeImage(c(3, 4), 2)
+  antsSetOrigin(b, c(10, 20))
+  expect_error(mergeListToNDImage(img, list(a, b)), "must be \\(0, 0\\)")
+  # slices on the grid still merge, including those of an oblique stack
+  b <- makeImage(c(3, 4), 2)
+  expect_equal(dim(mergeListToNDImage(img, list(a, b))), c(3L, 4L, 2L))
+  ob <- makeImage(c(3, 3, 4), as.numeric(1:36))
+  th <- pi / 6
+  antsSetDirection(ob, matrix(c(cos(th), 0, -sin(th), 0, 1, 0,
+    sin(th), 0, cos(th)), 3))
+  antsSetSpacing(ob, c(1, 1, 4))
+  merged <- mergeListToNDImage(ob, splitNDImageToList(ob))
+  expect_equal(as.array(merged), as.array(ob))
+})

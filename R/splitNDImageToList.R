@@ -100,6 +100,25 @@ mergeListToNDImage <- function(img, imgList) {
   if (length(dim(imgList[[1]])) != mydim - 1) {
     stop("The slices must have one dimension fewer than img.")
   }
+  # the volume takes the first slice's grid, so every slice must lie on it:
+  # the same spacing and direction, and its origin where the volume's last
+  # axis puts it (the same origin for a time series). A slice on another
+  # grid was stacked onto the first one's without notice.
+  sameNumbers <- function(a, b) isTRUE(all.equal(a, b, tolerance = 1e-5,
+    check.attributes = FALSE))
+  step <- (antsGetDirection(img)[, mydim] * tail(antsGetSpacing(img), 1))[-mydim]
+  for (i in seq_along(imgList)[-1]) {
+    expectedOrigin <- antsGetOrigin(imgList[[1]]) + (i - 1) * step
+    if (!sameNumbers(antsGetSpacing(imgList[[i]]), antsGetSpacing(imgList[[1]])) ||
+      !sameNumbers(antsGetDirection(imgList[[i]]), antsGetDirection(imgList[[1]])) ||
+      !sameNumbers(antsGetOrigin(imgList[[i]]), expectedOrigin)) {
+      stop("imgList[[", i, "]] is not on the grid of imgList[[1]] and img: ",
+        "its spacing (", paste(signif(antsGetSpacing(imgList[[i]]), 6), collapse = ", "),
+        ") or direction must match imgList[[1]]'s, and its origin (",
+        paste(signif(antsGetOrigin(imgList[[i]]), 6), collapse = ", "),
+        ") must be (", paste(signif(expectedOrigin, 6), collapse = ", "), ").")
+    }
+  }
   if (imgList[[1]]@components > 1) {
     # assemble each channel, then merge the channels: the array below holds
     # scalar slices only (multichannel slices gave a replacement-length error)

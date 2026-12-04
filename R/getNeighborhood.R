@@ -148,6 +148,14 @@ getNeighborhoodInMask <- function(image, mask, radius, physical.coordinates = FA
   if (!is.antsImage(mask)) {
     stop("mask must be of class 'antsImage'")
   }
+  # the native code indexes the image with the mask's voxel indices, so a
+  # mask of another size read other voxels (e.g. a 4 x 4 mask in a 6 x 4
+  # image)
+  if (!identical(as.integer(dim(mask)), as.integer(dim(image)))) {
+    stop("mask has dimensions ", paste(dim(mask), collapse = " x "),
+      " but image has ", paste(dim(image), collapse = " x "),
+      "; they must be the same.")
+  }
   # ANTsRCore before 0.9.0 reads the mask as an image of the image's pixel
   # type, so a mask of another type (e.g. unsigned char with a float image)
   # selects the wrong voxels. Apply the mask > 0 rule first, then convert:

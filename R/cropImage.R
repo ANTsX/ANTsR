@@ -142,8 +142,17 @@ decropImage <- function(croppedImage, fullImage) {
 extractSlice <- function(image, slice, direction, collapseStrategy = 0) {
   image <- check_ants(image)
   if (image@dimension < 3) stop("can't extract 1-d image")
-  if (direction > image@dimension) {
-    stop("dimensionality and index length dont match")
+  isWhole <- function(x) {
+    is.numeric(x) && length(x) == 1 && is.finite(x) && x == round(x)
+  }
+  if (!isWhole(direction) || direction < 1 || direction > image@dimension) {
+    stop("direction must be a whole number from 1 to ", image@dimension, ".")
+  }
+  # the native code truncates a fractional index while the origin below
+  # used it as given, so slice = 2.5 gave slice 2's voxels at another origin
+  if (!isWhole(slice) || slice < 1 || slice > dim(image)[direction]) {
+    stop("slice must be a whole number from 1 to ", dim(image)[direction],
+      " (the size of axis ", direction, ").")
   }
   if (collapseStrategy != 0 && collapseStrategy != 1 && collapseStrategy != 2) {
     stop("collapseStrategy must be 0, 1, or 2.")
