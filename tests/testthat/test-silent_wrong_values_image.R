@@ -1250,3 +1250,36 @@ test_that("imageDomainToSpatialMatrix gives each voxel's physical point once", {
   expect_equal(unname(sp), unname(expected))
   expect_equal(nrow(imageDomainToSpatialMatrix(img)), 12L)
 })
+
+test_that("grid checks measure the displacement at the far edge", {
+  img <- makeImage(c(4, 256), as.numeric(1:1024))
+  antsSetSpacing(img, c(0.01, 10))
+  # a small rotation: within 1e-5 per direction entry, but it moves the far
+  # end of the 256-voxel axis by about two voxels of the 0.01 axis
+  th <- 8e-6
+  rot <- matrix(c(cos(th), sin(th), -sin(th), cos(th)), 2)
+  mask <- makeImage(c(4, 256), 0)
+  antsSetSpacing(mask, c(0.01, 10))
+  antsSetDirection(mask, rot)
+  mask[1, 256] <- 1
+  expect_error(getNeighborhoodInMask(img, mask, c(0, 0)), "not on the image's grid")
+  a <- antsImageClone(img)
+  b <- antsImageClone(img)
+  antsSetDirection(b, rot)
+  expect_error(mergeListToNDImage(makeImage(c(4, 256, 2), 0), list(a, b)),
+    "not on the grid")
+  # a rotation far below a voxel at the edge still passes
+  antsSetDirection(b, matrix(c(1, 1e-9, -1e-9, 1), 2))
+  expect_equal(dim(mergeListToNDImage(makeImage(c(4, 256, 2), 0), list(a, b))),
+    c(4L, 256L, 2L))
+})
+
+test_that("NA in a mask image is outside the mask", {
+  img <- makeImage(c(4, 1), c(10, 20, 30, 40))
+  for (type in c("float", "double")) {
+    mask <- makeImage(c(4, 1), c(1, NA, 0, 0), pixeltype = type)
+    # the NA voxel was selected too
+    expect_equal(c(getNeighborhoodInMask(img, mask, c(0, 0))), 10)
+    expect_equal(c(getNeighborhoodInMask(img, as.array(mask), c(0, 0))), 10)
+  }
+})

@@ -386,7 +386,9 @@ segmentationRefinement.train <- function(
 
       wholeMaskImage <- segmentationSingleLabelArray
       wholeMaskImage[which(wholeMaskImage != 1)] <- 1
-      wholeMaskImage <- as.antsImage(wholeMaskImage)
+      # an array is read in the feature image's voxel space; as.antsImage()
+      # gave it a default header, which is off the grid of an image with
+      # another origin
 
       subjectDataPerLabel <- matrix(NA,
         nrow = sum(
@@ -832,7 +834,7 @@ segmentationRefinement.predict <- function(
 
     wholeMaskImage <- segmentationSingleLabelArray
     wholeMaskImage[which(wholeMaskImage != 1)] <- 1
-    wholeMaskImage <- as.antsImage(wholeMaskImage)
+    # an array is read in the feature image's voxel space (see .train)
 
     # Accumulate data for prediction
 

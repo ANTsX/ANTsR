@@ -168,12 +168,14 @@ mergeListToNDImage <- function(img, imgList) {
 }
 
 
-# Whether image lies on the grid of reference: the same spacing (relative to
-# the spacing) and direction, and its origin at `origin` (reference's own by
-# default). The origin offset is measured in voxels of reference, so the
-# check does not depend on where the grid sits or how fine it is (an
-# absolute or relative tolerance on the coordinates accepted a shift of
-# eight voxels on a fine grid far from 0).
+# Whether image (of the same size as reference) lies on the grid of
+# reference, with its origin at `origin` (reference's own by default): every
+# corner voxel of image must be within `tolerance` voxels of reference of
+# where reference's grid puts it. Measuring displacements in voxels makes
+# the check independent of where the grid sits and how fine it is, and
+# measuring them at the corners accounts for the extent: separate tolerances
+# on spacing and direction accepted a rotation that moved the far edge of a
+# 4 x 256 grid by two voxels.
 .int_onGrid <- function(reference, image, origin = antsGetOrigin(reference),
                         tolerance = 1e-3) {
   spacing <- antsGetSpacing(reference)
@@ -181,13 +183,12 @@ mergeListToNDImage <- function(img, imgList) {
   if (length(antsGetSpacing(image)) != length(spacing)) {
     return(FALSE)
   }
-  if (any(abs(antsGetSpacing(image) - spacing) > tolerance * 1e-2 * spacing)) {
-    return(FALSE)
-  }
-  if (any(abs(antsGetDirection(image) - direction) > tolerance * 1e-2)) {
-    return(FALSE)
-  }
-  voxelOffset <- solve(direction %*% diag(spacing, length(spacing)),
-    antsGetOrigin(image) - origin)
-  all(abs(voxelOffset) <= tolerance)
+  # 0-based indices of the corners, one per column
+  corners <- t(as.matrix(expand.grid(lapply(dim(reference) - 1,
+    function(n) c(0, n)))))
+  toVoxels <- direction %*% diag(spacing, length(spacing))
+  expected <- origin + toVoxels %*% corners
+  actual <- antsGetOrigin(image) + antsGetDirection(image) %*%
+    diag(antsGetSpacing(image), length(spacing)) %*% corners
+  all(abs(solve(toVoxels, actual - expected)) <= tolerance)
 }
