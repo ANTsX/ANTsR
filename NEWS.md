@@ -1,3 +1,22 @@
+# ANTsR (development version)
+
+* MAINT: requires ANTsRCore >= 0.10.0, which builds ANTs `24e85d3b`
+  (ANTs main, 2026-11-19) against ITKR 0.7.0 (ITK `18d89fd6`). Changes
+  that reach ANTsR through its image methods:
+  * `/`, `%%` and `%/%` on an integer (`unsigned int` or `unsigned char`)
+    image are computed in double, as in R, and return a `float` image:
+    `5 / 2` is `2.5`, and dividing by zero gives `Inf` or `NaN` instead of
+    killing R. `%%` and `%/%` follow R's rules for every pixel type (e.g.
+    `-1 %% 5` is `4`).
+  * Mismatched masks, out-of-range indices and wrong-length spacing or
+    origin raise an R error instead of reading or writing outside the
+    image.
+  * `createJacobianDeterminantImage()` may give slightly different results
+    for warps whose images have a non-identity direction matrix.
+
+* CI: checks and coverage run on `ubuntu-latest` again. ITKR 0.7.0's ITK
+  includes the fix that lets it build with GCC 15.
+
 # ANTsR 0.7.0
 
 * MAINT: requires ANTsRCore >= 0.8.6, where a failed ANTs routine is an R
