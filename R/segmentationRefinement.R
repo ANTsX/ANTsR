@@ -235,9 +235,7 @@ segmentationRefinement.train <- function(
       falseNegativeLabel <- 1 # type II
       falsePositiveLabel <- 0 # type I
 
-      segmentationSingleLabelImage <- thresholdImage(antsImageClone(
-        segmentationImages[[i]], "float"
-      ), label, label, 1, 0)
+      segmentationSingleLabelImage <- .int_singleLabelImage(segmentationImages[[i]], label)
       segmentationSingleLabelArray <- as.array(segmentationSingleLabelImage)
 
       if (length(which(segmentationSingleLabelArray == 1)) == 0) {
@@ -293,9 +291,7 @@ segmentationRefinement.train <- function(
       }
       roiMaskArray <- as.array(roiMaskImage)
 
-      truthSingleLabelImage <- thresholdImage(antsImageClone(
-        truthLabelImages[[i]], "float"
-      ), label, label, 1, 0)
+      truthSingleLabelImage <- .int_singleLabelImage(truthLabelImages[[i]], label)
       truthSingleLabelArray <- as.array(truthSingleLabelImage)
 
       mislabeledVoxelsMaskArray <- (truthSingleLabelArray -
@@ -779,10 +775,7 @@ segmentationRefinement.predict <- function(
 
     message("Predicting for label ", label, ".")
 
-    segmentationSingleLabelImage <- thresholdImage(
-      antsImageClone(segmentationImage, "float"),
-      label, label, 1, 0
-    )
+    segmentationSingleLabelImage <- .int_singleLabelImage(segmentationImage, label)
     segmentationSingleLabelArray <- as.array(segmentationSingleLabelImage)
 
     if (length(which(segmentationSingleLabelArray == 1)) == 0) {
@@ -953,4 +946,17 @@ segmentationRefinement.predict <- function(
     RefinedSegmentationImage = refinedSegmentationImage,
     ForegroundProbabilityImages = foregroundProbabilityImages
   ))
+}
+
+
+# A float 0/1 image, with the header of image, of the voxels equal to label.
+# The comparison is made on the image's own values: thresholding a float copy
+# rounded labels above 2^24, so e.g. 16777216 also matched 16777217.
+.int_singleLabelImage <- function(image, label) {
+  arr <- as.array(image)
+  as.antsImage(
+    array(as.numeric(!is.na(arr) & arr == label), dim = dim(arr)),
+    pixeltype = "float", spacing = antsGetSpacing(image),
+    origin = antsGetOrigin(image), direction = antsGetDirection(image)
+  )
 }

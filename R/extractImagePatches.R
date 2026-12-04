@@ -462,7 +462,10 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
     } else if( length( strideLength ) != dimensionality ) {
     stop( "strideLength is not a scalar or vector of length dimensionality." )
     }
-  if( any( strideLength < 1 ) )
+  # a fractional stride gives fractional corners, which extraction truncates
+  # per axis but reconstruction would truncate in the linear index
+  if( !is.numeric( strideLength ) || anyNA( strideLength ) ||
+    any( strideLength < 1 ) || any( strideLength != round( strideLength ) ) )
     {
     stop( "strideLength elements must be positive integers." )
     }

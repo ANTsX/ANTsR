@@ -78,7 +78,15 @@ mergeListToNDImage <- function(img, imgList) {
       iarr[, , , i] <- temp
     }
   }
-  iarr <- as.antsImage(iarr)
+  # double when a slice needs it (as matrixToImages() gives for values above
+  # 2^24): a float image rounded 16777217 to 16777216
+  pixeltype <- if (any(vapply(imgList, function(x)
+    identical(.int_floatingPixelType(x), "double"), logical(1)))) {
+    "double"
+  } else {
+    "float"
+  }
+  iarr <- as.antsImage(iarr, pixeltype = pixeltype)
   antsCopyImageInfo(img, iarr)
   antsSetSpacing(
     iarr,

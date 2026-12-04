@@ -92,18 +92,15 @@ setMethod(
     if (anyNA(res) && pixeltype %in% c("unsigned char", "unsigned int")) {
       range_ok <- FALSE
     }
-    if (range_ok) {
-      return(as.antsImage(res, reference = x))
+    if (!range_ok) {
+      pixeltype <- if (all(abs(res) <= 2^24, na.rm = TRUE)) "float" else "double"
     }
-    # as.antsImage(reference = ) would adopt the input pixel type, so build
-    # the header explicitly with a wider type
-    pixeltype <- if (all(abs(res) <= 2^24, na.rm = TRUE)) "float" else "double"
-    ndim <- length(dim(res))
+    # the header is built from the spatial axes of x: for a multichannel
+    # image as.array() puts the channels first, so counting the array's axes
+    # (as as.antsImage(reference = ) does) shifted spacing and origin
     return(ANTsRCore::antsImage_asantsImage(
       res, pixeltype,
-      antsGetSpacing(x)[seq_len(ndim)],
-      antsGetOrigin(x)[seq_len(ndim)],
-      antsGetDirection(x),
+      antsGetSpacing(x), antsGetOrigin(x), antsGetDirection(x),
       (x@components > 1)
     ))
   }

@@ -282,3 +282,30 @@ test_that("antsApplyTransforms passes extra options for in-memory images", {
   expect_true(any(as.array(out) == 9))
   expect_true(any(as.array(out) == 1))
 })
+
+test_that("fractional strides are rejected for extraction and reconstruction", {
+  img <- makeImage(c(6, 6, 6), 1:216)
+  # extraction truncated the fractional corners per axis, reconstruction in
+  # the linear index, so the round trip put values in the wrong voxels
+  expect_error(
+    extractImagePatches(img, c(1, 1, 1), maxNumberOfPatches = "all",
+      strideLength = 1.5),
+    "positive integers"
+  )
+  expect_error(
+    extractImagePatchCoordinates(img, c(1, 1, 1), maxNumberOfPatches = "all",
+      strideLength = c(1, 1.5, 1)),
+    "positive integers"
+  )
+  patches <- extractImagePatches(img, c(1, 1, 1), maxNumberOfPatches = "all",
+    strideLength = 2)
+  expect_error(
+    reconstructImageFromPatches(patches, img, strideLength = 1.5),
+    "positive integers"
+  )
+  # whole-number doubles are still integers
+  expect_equal(
+    as.array(reconstructImageFromPatches(patches, img, strideLength = 2.0)),
+    as.array(reconstructImageFromPatches(patches, img, strideLength = 2L))
+  )
+})

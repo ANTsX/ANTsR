@@ -810,3 +810,64 @@ test_that("segmentationRefinement.predict keeps probabilities for integer labels
   expect_equal(as.array(prob)[seg == 1], rep(0.9, 16), tolerance = 1e-6)
   expect_true(all(as.array(out$RefinedSegmentationImage)[seg == 1] == 1))
 })
+
+test_that("segmentationRefinement.predict tells large adjacent labels apart", {
+  skip_if_not_installed("xgboost")
+  seg <- matrix(0, 10, 10)
+  seg[2:4, 2:4] <- 16777217
+  seg[7:9, 7:9] <- 16777216 # the same value in float
+  segImg <- as.antsImage(seg, pixeltype = "unsigned int")
+  feat <- as.antsImage(matrix(rnorm(100), 10, 10))
+  registerS3method("predict", "fakeRefinementModel", function(object, newdata, ...) {
+    rep(object$p, 4 * nrow(newdata))
+  })
+  model <- structure(list(p = 0.9), class = "fakeRefinementModel")
+  out <- suppressMessages(segmentationRefinement.predict(segImg, 16777217,
+    list(model), list(feat), "T1", dilationRadius = 0))
+  refined <- as.array(out$RefinedSegmentationImage)
+  expect_true(all(refined[seg == 16777217] == 16777217))
+  expect_false(any(refined[seg == 16777216] == 16777217))
+  expect_true(all(as.array(out$ForegroundProbabilityImages[[1]])[seg == 16777216] == 0))
+})
+
+test_that("matrix2timeseries keeps values above 2^24 with a double reference", {
+  ref <- makeImage(c(3, 3, 3, 2), 0, pixeltype = "double")
+  mask <- makeImage(c(3, 3, 3), 1)
+  mat <- matrix(c(16777217, rep(1, 26), 16777219, rep(2, 26)), nrow = 2,
+    byrow = TRUE)
+  out <- matrix2timeseries(ref, mask, mat)
+  expect_equal(pixeltype(out), "double")
+  expect_equal(as.array(out)[1, 1, 1, ], c(16777217, 16777219))
+})
+
+test_that("round(img, digits) keeps the geometry of a multichannel image", {
+  arr <- array(c(1.26, 2.34, 3.45, 4.56, 5.67, 6.78, 7.89, 8.91), c(2, 2, 2))
+  img <- mergeChannels(list(as.antsImage(arr[, , 1]), as.antsImage(arr[, , 2])))
+  antsSetSpacing(img, c(2, 3))
+  antsSetOrigin(img, c(11, -4))
+  for (digits in c(1, -1)) {
+    out <- round(img, digits)
+    expect_equal(antsGetSpacing(out), c(2, 3))
+    expect_equal(antsGetOrigin(out), c(11, -4))
+    expect_equal(out@components, 2L)
+    expect_equal(as.array(out), round(as.array(img), digits), tolerance = 1e-6)
+  }
+  # a value that no longer fits the pixel type takes the widening path
+  u8 <- mergeChannels(list(makeImage(c(2, 2), 255, pixeltype = "unsigned char"),
+    makeImage(c(2, 2), 1, pixeltype = "unsigned char")))
+  antsSetSpacing(u8, c(2, 3))
+  out <- round(u8, -1)
+  expect_equal(antsGetSpacing(out), c(2, 3))
+  expect_equal(as.array(out)[1, , ], matrix(260, 2, 2))
+})
+
+test_that("matrixToImages gives every row the same pixel type", {
+  mask <- makeImage(c(2, 2), 1)
+  for (mat in list(rbind(rep(3, 4), rep(16777217, 4)),
+    rbind(rep(16777217, 4), rep(3, 4)))) {
+    imgs <- matrixToImages(mat, mask)
+    expect_equal(vapply(imgs, pixeltype, ""), c("double", "double"))
+    merged <- as.array(mergeChannels(imgs))
+    expect_equal(sort(unique(c(merged))), c(3, 16777217))
+  }
+})

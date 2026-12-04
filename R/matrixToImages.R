@@ -9,8 +9,8 @@
 #' are unmasked and written as images. The mask defines the output image space.
 #' @return a list of images, one per row of \code{dataMatrix}, of pixel type
 #' \code{"float"} (\code{"double"} for a double or unsigned int mask, or
-#' for a row with a value beyond 2^24 in magnitude) whatever the pixel
-#' type of the mask.
+#' when any value in the matrix is beyond 2^24 in magnitude) whatever the
+#' pixel type of the mask. All the images have the same pixel type.
 #' @author Cook PA
 #' @seealso \code{\link{imagesToMatrix}, \link{getMask}}
 #' @examples
@@ -34,15 +34,16 @@ matrixToImages <- function(dataMatrix, mask) {
       numVoxelsInMatrix
     ))
   }
+  # the mask gives only the geometry: an integer mask would truncate the
+  # values (e.g. probabilities to 0), so use float, or double for a double or
+  # unsigned int mask or for values beyond 2^24 (float would round them),
+  # whatever the mask's pixel type. One type for the whole matrix: with a
+  # type per row, mergeChannels() took the first image's type, so a float
+  # row first rounded a later 16777217 to 16777216.
+  pixeltype <- .int_floatingPixelType(mask, dataMatrix)
   imagelist <- list()
   for (i in 1:numImages) {
-    # the mask gives only the geometry: an integer mask would truncate the
-    # values (e.g. probabilities to 0), so use float, or double for a
-    # double or unsigned int mask or for values beyond 2^24 (float would
-    # round them), whatever the mask's pixel type
-    img <- antsImageClone(
-      mask, .int_floatingPixelType(mask, dataMatrix[i, ])
-    )
+    img <- antsImageClone(mask, pixeltype)
     img[mask > 0.5] <- dataMatrix[i, ]
     imagelist[[i]] <- img
   }
