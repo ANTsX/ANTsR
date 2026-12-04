@@ -12,8 +12,7 @@ permissions: read-all
 
 jobs:
   test-coverage:
-    # ubuntu-latest (26.04, GCC 15) can't build ITKR from source yet
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}

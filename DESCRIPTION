@@ -28,7 +28,7 @@ Depends:
     R (>= 3.5.0),
     methods
 Imports:
-    ANTsRCore (>= 0.8.6),
+    ANTsRCore (>= 0.10.0),
     dplyr,
     ggplot2,
     graphics,
