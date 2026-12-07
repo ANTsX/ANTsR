@@ -1,6 +1,6 @@
-# ANTsR 0.7.0
+# ANTsR (development version)
 
-This release (0.7.0) fixes many functions that silently returned wrong
+This release fixes many functions that silently returned wrong
 values, so results change for existing code; the `BREAKING` entries below
 are the ones most likely to change your results.
 
@@ -203,16 +203,34 @@ are the ones most likely to change your results.
 * FIX: `sparseDecom(verbose = TRUE)` no longer overwrites `varex` with the
   reconstruction correlation, which is returned as
   `meanReconstructionCorrelation`.
+* FIX: `antsImageHeaderInfo()` no longer reads the whole image first to
+  protect against files ITK cannot identify (it was slow and rejected a
+  MetaImage header whose data file is missing): since ANTsRCore 0.8.6 the
+  header reader errors instead of crashing R on such files.
 
-## Earlier development changes
+# ANTsR 0.7.0
 
-* MAINT: requires ANTsRCore >= 0.8.6, where a failed ANTs routine is an R
-  error instead of a silent return value of 1. `n3BiasFieldCorrection()`
+* MAINT: requires ANTsRCore >= 0.10.0, which builds ANTs `24e85d3b`
+  (ANTs main, 2026-11-19) against ITKR 0.7.0 (ITK `18d89fd6`). Changes
+  that reach ANTsR through its image methods:
+  * `/`, `%%` and `%/%` on an integer (`unsigned int` or `unsigned char`)
+    image are computed in double, as in R, and return a `float` image:
+    `5 / 2` is `2.5`, and dividing by zero gives `Inf` or `NaN` instead of
+    killing R. `%%` and `%/%` follow R's rules for every pixel type (e.g.
+    `-1 %% 5` is `4`).
+  * Mismatched masks, out-of-range indices and wrong-length spacing or
+    origin raise an R error instead of reading or writing outside the
+    image.
+  * `createJacobianDeterminantImage()` may give slightly different results
+    for warps whose images have a non-identity direction matrix.
+
+* CI: checks and coverage run on `ubuntu-latest` again. ITKR 0.7.0's ITK
+  includes the fix that lets it build with GCC 15.
+
+* MAINT: since ANTsRCore 0.8.6, a failed ANTs routine is an R error
+  instead of a silent return value of 1. `n3BiasFieldCorrection()`
   now errors when N3 fails (it no longer warns and returns the input
-  uncorrected). Its header reader errors instead of crashing R on files ITK
-  cannot identify, so `antsImageHeaderInfo()` no longer reads the whole image
-  first to protect against that (it was slow and rejected a MetaImage header
-  whose data file is missing).
+  uncorrected).
 
 * FIX: `antsApplyTransformsToPoints()` called the image tool
   `AntsApplyTransforms`, which always failed on a point set, so points came
