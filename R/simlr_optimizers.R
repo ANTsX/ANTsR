@@ -78,6 +78,10 @@ create_optimizer <- function(optimizer_type = "hybrid_adam", vmats, ...) {
     state = state,
     params = list(...) # Store any extra params like beta1, beta2, learning rates
   )
+  if (identical(optimizer_type, "lbfgs")) {
+    # fail here, not on a later step
+    .lbfgs_check_params(optimizer$params$memory, optimizer$params$learning_rate)
+  }
   
   # Assign a class based on the type, which enables S3 dispatch
   class(optimizer) <- c(optimizer_type, "simlr_optimizer")
@@ -107,6 +111,8 @@ reset_optimizer_state <- function(optimizer, vmats) {
     optimizer$state[[k]]$Eg2 <- v_zero
     optimizer$state[[k]]$Edx2 <- v_zero
     optimizer$state[[k]]$last_step_size <- 1.0
+    # lbfgs: a restart must not reuse curvature pairs or the previous iterate
+    optimizer$state[[k]][c("s_list", "y_list", "prev_V", "prev_g", "H")] <- NULL
   }
   return(optimizer)
 }
@@ -644,6 +650,23 @@ optimizer_step.adadelta <- function(optimizer, i, V_current, descent_gradient, .
 }
 
 
+# Check lbfgs tuning parameters (NULL means "use the default").
+.lbfgs_check_params <- function(memory = NULL, learning_rate = NULL) {
+  if (!is.null(memory) &&
+    (!is.numeric(memory) || length(memory) != 1 || !is.finite(memory) ||
+      memory < 1 || memory != round(memory))) {
+    stop("lbfgs: `memory` must be a single whole number >= 1", call. = FALSE)
+  }
+  if (!is.null(learning_rate) &&
+    (!is.numeric(learning_rate) || length(learning_rate) != 1 ||
+      !is.finite(learning_rate) || learning_rate <= 0)) {
+    stop("lbfgs: `learning_rate` must be a single finite number > 0",
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
+}
+
 # Apply the L-BFGS inverse-Hessian estimate to v (two-loop recursion), with
 # H0 = I. s_list and y_list hold the stored curvature pairs, oldest first.
 # With every pair kept this equals the dense BFGS update of the identity, but
@@ -696,6 +719,7 @@ optimizer_step.lbfgs <- function(optimizer, i, V_current, descent_gradient,
   args <- list(...)
   lr <- args$learning_rate %||% params$learning_rate %||% 0.1
   memory <- params$memory %||% 10L
+  .lbfgs_check_params(memory, lr)
 
   # V's shape, with its dimnames and other attributes: candidates and the
   # result are written into a copy of V_current

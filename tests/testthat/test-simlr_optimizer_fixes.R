@@ -426,3 +426,44 @@ test_that("lbfgs never turns a rejected or non-finite direction into NaN", {
   r <- optimizer_step(opt, 1, V, 2 * V, full_energy_function = E)
   expect_equal(r$updated_V, V)
 })
+
+test_that("reset_optimizer_state() discards lbfgs curvature history", {
+  d <- function(V) -2 * V
+  V0 <- c(1, 2)
+  opt <- create_optimizer("lbfgs", vmats = list(V0), learning_rate = 0.25)
+  r1 <- optimizer_step(opt, 1, V0, d(V0))
+  r2 <- optimizer_step(r1$optimizer, 1, r1$updated_V, d(r1$updated_V))
+  expect_length(r2$optimizer$state[[1]]$s_list, 1)
+  reset <- reset_optimizer_state(r2$optimizer, list(V0))
+  for (nm in c("s_list", "y_list", "prev_V", "prev_g", "H")) {
+    expect_null(reset$state[[1]][[nm]])
+  }
+  # after a restart from V0, the first step is a plain gradient step again
+  # (stale history would pair V0 with the pre-reset iterate)
+  r <- optimizer_step(reset, 1, V0, d(V0))
+  expect_equal(r$updated_V, V0 + 0.25 * d(V0))
+  expect_length(r$optimizer$state[[1]]$s_list, 0)
+})
+
+test_that("lbfgs rejects invalid tuning parameters up front", {
+  V <- c(1, 2)
+  for (bad in list(0, -1, 2.5, NA, Inf, c(3, 4), "10")) {
+    expect_error(create_optimizer("lbfgs", vmats = list(V), memory = bad),
+      "`memory` must be")
+  }
+  for (bad in list(0, -0.1, NA, NaN, Inf, c(0.1, 0.2), "0.1")) {
+    expect_error(create_optimizer("lbfgs", vmats = list(V), learning_rate = bad),
+      "`learning_rate` must be")
+  }
+  # a learning rate passed to the step is checked as well
+  opt <- create_optimizer("lbfgs", vmats = list(V))
+  expect_error(optimizer_step(opt, 1, V, -2 * V, learning_rate = NA),
+    "`learning_rate` must be")
+  # memory = 1 is valid and keeps a single pair
+  opt <- create_optimizer("lbfgs", vmats = list(V), memory = 1, learning_rate = 0.1)
+  for (it in 1:4) {
+    r <- optimizer_step(opt, 1, V, -2 * V)
+    opt <- r$optimizer; V <- r$updated_V
+  }
+  expect_length(opt$state[[1]]$s_list, 1)
+})

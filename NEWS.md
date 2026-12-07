@@ -13,7 +13,10 @@
   which needed 7.2 GB for 30,000 coefficients. Its line search keeps the
   parameters' `dimnames` (an objective that relies on them rejected every
   trial step), and a rejected or non-finite direction leaves the parameters
-  unchanged instead of making them `NaN`.
+  unchanged instead of making them `NaN`. `reset_optimizer_state()` clears
+  its curvature history and previous iterate, so a restart starts afresh,
+  and `create_optimizer("lbfgs")` checks `memory` (a whole number >= 1) and
+  `learning_rate` (finite and > 0) up front.
 
 # ANTsR 0.7.0
 
