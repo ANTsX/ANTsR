@@ -326,13 +326,15 @@ test_that("unregistered optimizer steps (lbfgs, random_search) update parameters
   opt_step <- get0("optimizer_step", ns, mode = "function", inherits = FALSE)
   if (is.null(opt_step)) opt_step <- get("step", ns, mode = "function")
 
+  # optimizer_step() takes the DESCENT gradient, -grad(E)
   opt <- create_optimizer("lbfgs", vmats = list(V0), learning_rate = 0.1)
-  s1 <- opt_step(opt, 1, V0, grad(V0))
+  s1 <- opt_step(opt, 1, V0, -grad(V0))
   expect_equal(dim(s1$updated_V), dim(V0))
   expect_lt(energy(s1$updated_V), energy(V0))
-  s2 <- opt_step(s1$optimizer, 1, s1$updated_V, grad(s1$updated_V))
+  s2 <- opt_step(s1$optimizer, 1, s1$updated_V, -grad(s1$updated_V))
+  expect_lt(energy(s2$updated_V), energy(s1$updated_V))
   expect_lt(energy(s2$updated_V), energy(V0))
-  expect_true(is.matrix(s2$optimizer$state[[1]]$H))
+  expect_length(s2$optimizer$state[[1]]$s_list, 1)
   # vector parameters are also supported
   sv <- opt_step(create_optimizer("lbfgs", vmats = list(1:3)), 1, c(1, 2, 3), c(1, 1, 1))
   expect_length(sv$updated_V, 3)
