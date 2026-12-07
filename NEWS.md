@@ -90,6 +90,48 @@
   `sd(c(1, 2, NA, 4), na.rm = TRUE)` returned `NA` once ANTsR was attached.
   It now matches `stats::sd()`.
 
+* FIX: `nsa_flow()` no longer resets the global random number stream or
+  changes `RNGkind()` on every call. Its `seed` (default 42) is now applied
+  locally and the caller's `.Random.seed` / `RNGkind()` are restored on exit;
+  `seed = NULL` uses the ambient stream. The same applies to the fixed
+  initialisation seeds in `nsa_flow_pca()` / `nsa_flow_pca_fa()` and to
+  `antsr_random_features()`.
+
+* FIX: SiMLR optimizer fixes: `riemannian_adam` stepped uphill; the
+  bidirectional line search (used by the default `bidirectional_lookahead`)
+  never tried `-d`; `lookahead` discarded Adam's moment estimates; several
+  optimizers ignored the `learning_rate` / `myit` passed by `simlr()` and
+  `nsa_flow()`; `estimate_learning_rate_nsa()` searched along the ascent
+  direction and returned the lower bound of its search range; `lbfgs` stepped
+  uphill on its first step (and whenever the curvature condition failed),
+  applied the learning rate twice, and built its curvature pairs from the
+  descent rather than the ascent gradient, so the BFGS update never ran on
+  convex objectives.
+
+* BREAKING: with `optimizationStyle` set to `rmsprop`, `nadam`, `lars`,
+  `psgd`, `sgd_momentum` or `adagrad`, `simlr()` results change. These
+  optimizers now follow `simlr()`'s learning-rate schedule, which starts at
+  1.0 (as `adam` already did). Previously they used their own defaults
+  (0.001 to 0.1), so they barely moved from the initial solution. The default
+  `bidirectional_lookahead`, which uses a line search, is not affected.
+
+* BREAKING: `invariant_orthogonality_defect()` is now the scale-invariant
+  version (a non-normalized duplicate in `simlr.R` was masking it), and
+  `gradient_invariant_orthogonality_defect()` returns its exact gradient.
+  The defect is now divided by `||A||_F^4`, so its values change scale. This
+  changes `simlr()` results with an `"ortho"` constraint (e.g.
+  `constraint = "orthox0.1x1"`): the orthogonality penalty weighed against
+  the similarity term is scaled by `1 / ||V||_F^4`. With typical loadings
+  `||V||_F` is about 0.5, so the penalty is roughly 10x heavier; lower the
+  weight (the second field of `constraint`) to recover the old balance. The
+  default `"nsaflowx0.5x10"` constraint does not use this penalty, but the
+  `feature_orthogonality` values that `simlr()` reports in `energyPath`
+  change scale. `simlr_feature_orth()`, `orth_residual()` and
+  `nsa_flow_torch()` also now report or use the scale-invariant value.
+  Identical duplicate definitions of `optimal_simlr_initializer()`,
+  `plot_energy_decomposition()`, `clip_gradient_norm()` and internal helpers
+  were removed.
+
 # ANTsR 0.6.7
 
 * ENH: `nsa_flow()` family for non-negative, (semi-)orthogonal matrix factorization: `nsa_flow_retract()`, `nsa_flow_retract_auto()`, `nsa_flow_pca()`, `nsa_flow_pca_fa()`, `nsa_flow_pca_fa_2()`, `posthoc_fa_summary()`, `compute_communalities()`, `compute_variance_explained_per_factor()`, plus diagram helpers `nsa_flow_fa_diagram()` and `nsa_flow_flowchart()`.

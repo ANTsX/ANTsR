@@ -187,7 +187,8 @@ optimizer_step.random_search <- function(optimizer, i, V_current, descent_gradie
   params <- optimizer$params
   n_trials <- params$n_trials %||% 16L
   noise_scale <- params$noise_scale %||% 0.1
-  lr <- params$learning_rate %||% 0.01
+  args <- list(...)
+  lr <- args$learning_rate %||% params$learning_rate %||% 0.01
   
   best_V <- V_current
   best_energy <- Inf
@@ -326,7 +327,8 @@ optimizer_step.rmsprop <- function(optimizer, i, V_current, descent_gradient, ..
   params <- optimizer$params
   beta <- params$beta %||% 0.9 # Decay rate for squared gradients
   epsilon <- params$epsilon %||% 1e-8
-  learning_rate <- params$learning_rate %||% 0.001
+  args <- list(...)
+  learning_rate <- args$learning_rate %||% params$learning_rate %||% 0.001
 
   # Update the exponentially decaying average of squared gradients
   state$v <- beta * state$v + (1 - beta) * (descent_gradient^2)
@@ -349,7 +351,8 @@ optimizer_step.adagrad <- function(optimizer, i, V_current, descent_gradient, ..
   params <- optimizer$params
   epsilon <- params$epsilon %||% 1e-8
   # Adagrad is sensitive to the learning rate; a higher default is common.
-  learning_rate <- params$learning_rate %||% 0.1 
+  args <- list(...)
+  learning_rate <- args$learning_rate %||% params$learning_rate %||% 0.1 
 
   # --- 1. Accumulate the sum of squared gradients ---
   # The state variable g_sum_sq keeps a running total of the squared
@@ -378,7 +381,8 @@ optimizer_step.sgd_momentum <- function(optimizer, i, V_current, descent_gradien
   state <- optimizer$state[[i]]
   params <- optimizer$params
   beta <- params$beta %||% 0.9
-  learning_rate <- params$learning_rate %||% 0.01
+  args <- list(...)
+  learning_rate <- args$learning_rate %||% params$learning_rate %||% 0.01
 
   # Update momentum with the descent gradient
   state$momentum <- beta * state$momentum + (1 - beta) * descent_gradient
@@ -406,7 +410,8 @@ optimizer_step.ls_adam <- function(optimizer, i, V_current, descent_gradient, fu
   params <- optimizer$params
   beta1 <- params$beta1 %||% 0.9; beta2 <- params$beta2 %||% 0.999
   epsilon <- params$epsilon %||% 1e-8
-  myit <- params$myit %||% 1
+  args <- list(...)
+  myit <- args$myit %||% params$myit %||% 1
   
   # --- 1. Get Standard Adam Search Direction ---
   
@@ -514,7 +519,8 @@ optimizer_step.ls_nadam <- function(optimizer, i, V_current, descent_gradient, f
   params <- optimizer$params
   beta1 <- params$beta1 %||% 0.9; beta2 <- params$beta2 %||% 0.999
   epsilon <- params$epsilon %||% 1e-8
-  myit <- params$myit %||% 1
+  args <- list(...)
+  myit <- args$myit %||% params$myit %||% 1
   # --- 1. Get Nadam Search Direction ---
   
   # Update state with the descent gradient
@@ -640,52 +646,67 @@ optimizer_step.adadelta <- function(optimizer, i, V_current, descent_gradient, .
 
 #' @export
 optimizer_step.lbfgs <- function(optimizer, i, V_current, descent_gradient, ...) {
-  # Naive memory-1 L-BFGS optimizer, works for vector or matrix parameters
+  # Quasi-Newton (BFGS inverse-Hessian) step on the flattened parameters.
+  # Works for vector or matrix parameters.
+  #
+  # Sign convention: `descent_gradient` is d = -grad(E). The curvature pair
+  # therefore uses the ASCENT gradient g = -d:
+  #   s = V_k - V_{k-1},   y = g_k - g_{k-1} = -(d_k - d_{k-1}),
+  # so that s'y > 0 for a convex E. The search direction is
+  #   p = -H g = H d,
+  # which is a descent direction whenever H is positive definite (the BFGS
+  # update keeps it so when s'y > 0). On the first step, or when the curvature
+  # condition fails, the step falls back to the supplied descent direction d
+  # (i.e. H = I for this step). The learning rate scales the step exactly once:
+  #   V_{k+1} = V_k + lr * p.
   state <- optimizer$state[[i]]
   params <- optimizer$params
-  lr <- params$learning_rate %||% 0.1
-  
+  args <- list(...)
+  lr <- args$learning_rate %||% params$learning_rate %||% 0.1
+
   # Save original shape
   orig_dim <- dim(V_current)
-  
+
   # Flatten to vector
   V_vec <- as.vector(V_current)
-  g_vec <- as.vector(descent_gradient)
-  
-  # Initialize state
-  state$prev_V <- state$prev_V %||% V_vec
-  state$prev_g <- state$prev_g %||% g_vec
-  state$H <- state$H %||% diag(length(V_vec))
-  
-  # Compute differences
-  s <- V_vec - state$prev_V
-  y <- g_vec - state$prev_g
-  
-  if (sum(y * s) > 1e-12) {
-    rho <- 1 / sum(y * s)
-    I <- diag(length(s))
-    H_new <- (I - rho * tcrossprod(s, y)) %*% state$H %*% (I - rho * tcrossprod(y, s)) + rho * tcrossprod(s)
-    state$H <- H_new
-    step_dir <- - H_new %*% g_vec
-  } else {
-    step_dir <- - lr * g_vec  # fallback
+  d_vec <- as.vector(descent_gradient)
+  g_vec <- -d_vec  # ascent gradient of E
+
+  n <- length(V_vec)
+  if (is.null(state$H) || !is.matrix(state$H) || nrow(state$H) != n) {
+    state$H <- diag(n)
   }
-  
-  # Apply step
+
+  step_dir <- d_vec  # fallback: the supplied descent direction
+  if (!is.null(state$prev_V) && !is.null(state$prev_g) &&
+      length(state$prev_V) == n && length(state$prev_g) == n) {
+    s <- V_vec - state$prev_V
+    y <- g_vec - state$prev_g
+    sy <- sum(s * y)
+    if (is.finite(sy) && sy > 1e-12) {
+      rho <- 1 / sy
+      I <- diag(n)
+      state$H <- (I - rho * tcrossprod(s, y)) %*% state$H %*%
+        (I - rho * tcrossprod(y, s)) + rho * tcrossprod(s)
+      step_dir <- as.vector(state$H %*% d_vec)
+    }
+  }
+
+  # Apply step (learning rate applied once)
   V_vec_new <- V_vec + lr * step_dir
-  
+
   # Reshape back to original shape
   if (!is.null(orig_dim)) {
     updated_V <- matrix(V_vec_new, nrow = orig_dim[1], ncol = orig_dim[2])
   } else {
     updated_V <- V_vec_new
   }
-  
-  # Save state
+
+  # Save state (ascent gradient, for the next curvature pair)
   state$prev_V <- V_vec
   state$prev_g <- g_vec
   optimizer$state[[i]] <- state
-  
+
   return(list(updated_V = updated_V, optimizer = optimizer))
 }
 
@@ -756,11 +777,15 @@ optimizer_step.bidirectional_armijo_gradient <- function(optimizer, i, V_current
     min_step = min_step
   )
   
-  # Try negative direction
+  # Try negative direction. Only the trial direction is negated: the gradient
+  # of E at V_current is the same whichever way we move, so the Armijo slope
+  # for -d is <grad(E), -d> = -<grad(E), d>. (Negating ascent_gradient too
+  # would reproduce the slope of +d, so -d was never accepted whenever +d was
+  # an ascent direction.)
   neg_result <- .robust_backtracking_linesearch(
     V_current = V_current,
     descent_direction = -descent_direction,
-    ascent_gradient = -ascent_gradient,  # Flip for consistency
+    ascent_gradient = ascent_gradient,
     energy_function = energy_function,
     initial_step_size = initial_step_size,
     alpha = alpha,
@@ -804,13 +829,15 @@ optimizer_step.vsgd <- function(optimizer, i, V_current, descent_gradient, ...) 
 
 #' @export
 optimizer_step.riemannian_adam <- function(optimizer, i, V_current, descent_gradient, ...) {
-  # Wraps your Adam, but transports update via retraction/projection
-  descent_gradient = descent_gradient * (-1.0)
+  # Adam in the tangent space. As in optimizer_step.adam, the moments are
+  # accumulated on the DESCENT gradient (-grad(E)) and the update is ADDED:
+  #   V_new = V + lr * P_V( m_hat / (sqrt(v_hat) + eps) ),
+  # where P_V projects onto the tangent space at V.
   state <- optimizer$state[[i]]
   params <- optimizer$params
   args <- list(...)
   learning_rate <- args$learning_rate %||% params$learning_rate %||% 0.001
-  myit <- params$myit %||% 1
+  myit <- args$myit %||% params$myit %||% 1
   beta1 <- params$beta1 %||% 0.9
   beta2 <- params$beta2 %||% 0.999
   epsilon <- params$epsilon %||% 1e-8
@@ -820,10 +847,14 @@ optimizer_step.riemannian_adam <- function(optimizer, i, V_current, descent_grad
   m_hat <- state$m / (1 - beta1^myit)
   v_hat <- state$v / (1 - beta2^myit)
   update_tangent <- m_hat / (sqrt(v_hat) + epsilon)
-  # "Transport" via retraction: Y + proj(update) (approx parallel transport)
-  delta <- update_tangent
-  sym_term <- symm(crossprod(V_current, delta))
-  transported_update <- delta - V_current %*% sym_term
+  # "Transport" via projection onto the tangent space at V (approx parallel
+  # transport). The projection is not allowed to turn a descent step into a
+  # non-descent one (e.g. when the descent direction is purely normal to the
+  # constraint surface); then fall back to the plain Adam direction.
+  transported_update <- .project_to_tangent(V_current, update_tangent)
+  if (!isTRUE(sum(transported_update * descent_gradient) > 0)) {
+    transported_update <- update_tangent
+  }
   updated_V <- V_current + learning_rate * transported_update
   optimizer$state[[i]] <- state
   params$myit <- myit + 1
@@ -835,7 +866,8 @@ optimizer_step.lars <- function(optimizer, i, V_current, descent_gradient, ...) 
   # Base SGD + layer-wise scaling (adapt to columns)
   descent_gradient = descent_gradient * (-1.0)
   params <- optimizer$params
-  learning_rate <- params$learning_rate %||% 0.001
+  args <- list(...)
+  learning_rate <- args$learning_rate %||% params$learning_rate %||% 0.001
   # Compute column norms for scaling
   v_norms <- sqrt(colSums(V_current^2))
   g_norms <- sqrt(colSums(descent_gradient^2))
@@ -850,7 +882,8 @@ optimizer_step.psgd <- function(optimizer, i, V_current, descent_gradient, ...) 
   descent_gradient = descent_gradient * (-1.0)
   state <- optimizer$state[[i]]
   params <- optimizer$params
-  learning_rate <- params$learning_rate %||% 0.001
+  args <- list(...)
+  learning_rate <- args$learning_rate %||% params$learning_rate %||% 0.001
   beta <- params$beta %||% 0.9  # Momentum
   # Precondition: Simple diagonal Hessian approx (from state$diag_h)
   state$diag_h <- state$diag_h %||% matrix(1, nrow(V_current), ncol(V_current))
@@ -902,28 +935,32 @@ optimizer_step.armijo_gradient <- function(optimizer, i, V_current, descent_grad
 # ==============================================================================
 #' @export
 optimizer_step.lookahead <- function(optimizer, i, V_current, descent_gradient, ...) {
-  # Updated: Added manifold projection after blending (using symm/crossprod); adaptive k = max(5, myit/10).
-  state <- optimizer$state[[i]]
+  # Lookahead around an Adam inner optimizer, with a tangent-space projection
+  # of the blended step; sync period k = max(5, floor(myit / 10)).
   params <- optimizer$params
-  myit <- params$myit %||% 1  # Assume passed from nsa_flow
-  k <- max(5, myit / 10)  # Adaptive: rarer sync later
+  args <- list(...)
+  myit <- args$myit %||% params$myit %||% 1  # Assume passed from nsa_flow
+  k <- params$k %||% max(5, floor(myit / 10))  # Adaptive: rarer sync later
   alpha <- params$alpha %||% 0.5
-  # Initialize state
-  state$V_slow <- state$V_slow %||% V_current
-  state$step <- state$step %||% 0
-  # Use Adam as default base optimizer
+  # Use Adam as default base optimizer. Read the state back AFTER the Adam
+  # step so that its updated moments (m, v) are kept; capturing the state
+  # before the call and writing it back afterwards discarded them, so the
+  # momentum never accumulated.
   base_result <- optimizer_step.adam(optimizer, i, V_current, descent_gradient, ...)
   V_fast <- base_result$updated_V
   optimizer <- base_result$optimizer
+  state <- optimizer$state[[i]]
+  # Initialize lookahead state
+  state$V_slow <- state$V_slow %||% V_current
+  state$step <- state$step %||% 0
   # Update lookahead step
   state$step <- state$step + 1
   if (state$step %% k == 0) {
     state$V_slow <- state$V_slow + alpha * (V_fast - state$V_slow)
     V_fast <- state$V_slow
-    # NEW: Project blend back to tangent space (assumes symm/crossprod available)
+    # Project blend back to the tangent space at V_current
     delta <- V_fast - V_current
-    sym_term <- symm(crossprod(V_current, delta))
-    V_fast <- V_current + (delta - V_current %*% sym_term)
+    V_fast <- V_current + .project_to_tangent(V_current, delta)
   }
   optimizer$state[[i]] <- state
   return(list(updated_V = V_fast, optimizer = optimizer))
@@ -940,8 +977,9 @@ optimizer_step.nadam <- function(optimizer, i, V_current, descent_gradient, ...)
   beta1 <- params$beta1 %||% 0.9
   beta2 <- params$beta2 %||% 0.999
   epsilon <- params$epsilon %||% 1e-8
-  learning_rate <- params$learning_rate %||% 0.001
-  myit <- params$myit %||% 1
+  args <- list(...)
+  learning_rate <- args$learning_rate %||% params$learning_rate %||% 0.001
+  myit <- args$myit %||% params$myit %||% 1
   # Update moments (standard Adam)
   state$m <- beta1 * state$m + (1 - beta1) * descent_gradient
   state$v <- beta2 * state$v + (1 - beta2) * (descent_gradient^2)
@@ -957,6 +995,29 @@ optimizer_step.nadam <- function(optimizer, i, V_current, descent_gradient, ...)
   optimizer$state[[i]] <- state
   params$myit <- myit + 1  # NEW: Increment for next call
   return(list(updated_V = updated_V, optimizer = optimizer))
+}
+
+# --- Internal Helper: projection onto the tangent space at V ---
+
+#' @keywords internal
+.project_to_tangent <- function(V, D, eps = 1e-12) {
+  # Orthogonal projection of D onto the tangent space at V of the constraint
+  # surface {V : t(V) %*% V = const}, i.e. onto {D : sym(t(V) %*% D) = 0}.
+  # The normal space is {V %*% S : S symmetric}, so P(D) = D - V %*% S where
+  # S solves the Lyapunov equation G S + S G = 2 sym(t(V) D), G = t(V) V.
+  # For t(V) V = I this reduces to D - V sym(t(V) D). Using that shortcut when
+  # V is not orthonormal is not a projection and can reverse the step.
+  G <- crossprod(V)
+  C <- crossprod(V, D)
+  C <- C + t(C)
+  eg <- eigen((G + t(G)) / 2, symmetric = TRUE)
+  Q <- eg$vectors
+  lam <- eg$values
+  denom <- outer(lam, lam, "+")
+  Ct <- crossprod(Q, C %*% Q)
+  St <- ifelse(abs(denom) > eps * max(1, max(abs(lam))), Ct / denom, 0)
+  S <- Q %*% St %*% t(Q)
+  D - V %*% S
 }
 
 # --- Internal Helper for Robust Line Search ---
@@ -1038,7 +1099,8 @@ optimizer_step.bidirectional_lookahead <- function(optimizer, i, V_current, desc
   beta1 <- params$beta1 %||% 0.9
   beta2 <- params$beta2 %||% 0.999
   epsilon <- params$epsilon %||% 1e-8
-  myit <- params$myit %||% 1
+  args <- list(...)
+  myit <- args$myit %||% params$myit %||% 1
   
   # Initialize lookahead state
   state$V_slow <- state$V_slow %||% V_current
