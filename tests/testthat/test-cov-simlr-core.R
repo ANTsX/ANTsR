@@ -334,7 +334,7 @@ test_that("unregistered optimizer steps (lbfgs, random_search) update parameters
   s2 <- opt_step(s1$optimizer, 1, s1$updated_V, -grad(s1$updated_V))
   expect_lt(energy(s2$updated_V), energy(s1$updated_V))
   expect_lt(energy(s2$updated_V), energy(V0))
-  expect_true(is.matrix(s2$optimizer$state[[1]]$H))
+  expect_length(s2$optimizer$state[[1]]$s_list, 1)
   # vector parameters are also supported
   sv <- opt_step(create_optimizer("lbfgs", vmats = list(1:3)), 1, c(1, 2, 3), c(1, 1, 1))
   expect_length(sv$updated_V, 3)

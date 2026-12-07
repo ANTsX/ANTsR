@@ -3449,7 +3449,7 @@ apply_transform_matrix <- function(Xnew, params) {
   old_kind <- RNGkind()
   set.seed(seed, kind = kind, normal.kind = normal.kind)
   function() {
-    suppressWarnings(RNGkind(old_kind[1], old_kind[2], old_kind[3]))
+    suppressWarnings(do.call(RNGkind, as.list(old_kind)))
     if (had_seed) {
       assign(".Random.seed", old_seed, envir = genv)
     } else if (exists(".Random.seed", envir = genv, inherits = FALSE)) {

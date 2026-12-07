@@ -229,21 +229,22 @@ test_that("lbfgs: later step uses the curvature pair and still decreases sum(V^2
   r1 <- optimizer_step(opt, 1, V0, d(V0))
   V1 <- r1$updated_V
   expect_lt(E(V1), E(V0))
-  expect_equal(r1$optimizer$state[[1]]$H, diag(2))  # no curvature yet
+  expect_length(r1$optimizer$state[[1]]$s_list, 0)  # no curvature yet
 
   r2 <- optimizer_step(r1$optimizer, 1, V1, d(V1))
   V2 <- r2$updated_V
-  H <- r2$optimizer$state[[1]]$H
+  st <- r2$optimizer$state[[1]]
+  Hv <- function(v) .lbfgs_apply_H(st$s_list, st$y_list, v)
   # The pair (s, y) with y the ASCENT-gradient difference satisfies s'y > 0,
-  # so H was updated, and the secant condition H y = s holds.
-  expect_false(isTRUE(all.equal(H, diag(2))))
+  # so it was stored, and the secant condition H y = s holds.
+  expect_length(st$s_list, 1)
   s <- V1 - V0
   y <- -(d(V1) - d(V0))
   expect_gt(sum(s * y), 0)
-  expect_equal(as.vector(H %*% y), s)
+  expect_equal(Hv(y), s)
   expect_lt(E(V2), E(V1))
   # The step is lr * H d (lr applied once)
-  expect_equal(V2, V1 + 0.25 * as.vector(H %*% d(V1)))
+  expect_equal(V2, V1 + 0.25 * Hv(d(V1)))
 })
 
 test_that("lbfgs decreases a non-isotropic quadratic on every step, including curvature steps", {
@@ -259,11 +260,10 @@ test_that("lbfgs decreases a non-isotropic quadratic on every step, including cu
   opt <- create_optimizer("lbfgs", vmats = list(V), learning_rate = 0.01)
   n_curv <- 0
   for (it in 1:20) {
-    H_before <- if (is.null(opt$state[[1]]$H)) diag(n) else opt$state[[1]]$H
     r <- optimizer_step(opt, 1, V, d(V))
     expect_equal(dim(r$updated_V), c(p, k))
     expect_lt(E(r$updated_V), E(V))
-    if (!isTRUE(all.equal(r$optimizer$state[[1]]$H, H_before))) {
+    if (length(r$optimizer$state[[1]]$s_list) > 0) {
       n_curv <- n_curv + 1
       # curvature-scaled step is still a descent direction
       p_dir <- as.vector(r$updated_V - V)
@@ -284,6 +284,189 @@ test_that("lbfgs falls back to the descent direction when the curvature conditio
   d1 <- c(2, 0)                                # |grad| grows along s: s'y < 0
   expect_lt(sum((V1 - V0) * (-(d1) - (-c(1, 0)))), 0)
   r2 <- optimizer_step(r1$optimizer, 1, V1, d1)
-  expect_equal(r2$optimizer$state[[1]]$H, diag(2))
+  expect_length(r2$optimizer$state[[1]]$s_list, 0)
   expect_equal(r2$updated_V, V1 + 0.1 * d1)
+})
+
+test_that("lbfgs with full_energy_function never increases the energy, even with a large lr", {
+  set.seed(452)
+  p <- 4; k <- 2; n <- p * k
+  Q <- qr.Q(qr(matrix(rnorm(n * n), n, n)))
+  A <- Q %*% diag(c(1, 2, 5, 10, 20, 40, 60, 80)) %*% t(Q)
+  b <- rnorm(n)
+  E <- function(V) { v <- as.vector(V); 0.5 * sum(v * (A %*% v)) - sum(b * v) }
+  d <- function(V) matrix(-(A %*% as.vector(V) - b), p, k)
+  Emin <- E(matrix(solve(A, b), p, k))
+  V0 <- matrix(rnorm(n), p, k)
+
+  for (lr in c(0.5, 1)) {
+    run <- function(n_it, ...) {
+      V <- V0
+      opt <- create_optimizer("lbfgs", vmats = list(V), learning_rate = lr)
+      Es <- E(V)
+      for (it in seq_len(n_it)) {
+        r <- optimizer_step(opt, 1, V, d(V), ...)
+        expect_equal(dim(r$updated_V), c(p, k))
+        opt <- r$optimizer; V <- r$updated_V; Es <- c(Es, E(V))
+      }
+      Es
+    }
+    # with the line search every step decreases E and the iterates converge
+    Es_ls <- run(60, full_energy_function = E)
+    expect_true(all(diff(Es_ls) <= 0))
+    expect_lt(tail(Es_ls, 1) - Emin, 1e-6)
+    # and it does at least as well as the fixed step after a few iterations
+    Es_fixed <- run(3)
+    expect_lte(Es_ls[4], Es_fixed[4])
+  }
+})
+
+test_that("lbfgs line search: reviewer example and a step with no possible decrease", {
+  E <- function(V) sum(V^2)
+  V <- c(1, 2)
+  opt <- create_optimizer("lbfgs", vmats = list(V), learning_rate = 0.5)
+  r <- optimizer_step(opt, 1, V, -2 * V, full_energy_function = E)
+  expect_lt(E(r$updated_V), E(V))
+  # at the minimum (zero gradient) the step is zero: V is unchanged
+  r0 <- optimizer_step(opt, 1, c(0, 0), c(0, 0), full_energy_function = E)
+  expect_equal(r0$updated_V, c(0, 0))
+})
+
+test_that("lbfgs line search resets H when the curvature step cannot decrease E", {
+  # The stored pair passes the curvature condition, but E is finite only on
+  # the diagonal, which the supplied direction d follows and H d leaves; the
+  # step must fall back to d with the curvature history discarded.
+  E <- function(V) if (abs(V[1] - V[2]) < 1e-12) sum(V^2) else Inf
+  opt <- create_optimizer("lbfgs", vmats = list(c(1, 1)), learning_rate = 0.1)
+  opt$state[[1]]$prev_V <- c(0, 1)
+  opt$state[[1]]$prev_g <- c(1, 0)
+  V <- c(1, 1)
+  # s = (1, 0), y = (2, 2) - (1, 0) = (1, 2): s'y > 0, so the pair is used
+  Hd <- .lbfgs_apply_H(list(c(1, 0)), list(c(1, 2)), -2 * V)
+  expect_gt(abs(Hd[1] - Hd[2]), 1e-6)
+  r <- optimizer_step(opt, 1, V, -2 * V, full_energy_function = E)
+  expect_lt(E(r$updated_V), E(V))
+  expect_length(r$optimizer$state[[1]]$s_list, 0)
+})
+
+test_that("lbfgs keeps only `memory` curvature pairs and never forms H", {
+  # 30,000 coefficients: a dense inverse Hessian would need 7.2 GB
+  set.seed(1)
+  V <- matrix(rnorm(30000), 3000, 10)
+  E <- function(V) sum(V^2)
+  opt <- create_optimizer("lbfgs", vmats = list(V), learning_rate = 0.1,
+                          memory = 3)
+  for (it in 1:6) {
+    r <- optimizer_step(opt, 1, V, -2 * V)
+    expect_lt(E(r$updated_V), E(V))
+    opt <- r$optimizer; V <- r$updated_V
+  }
+  st <- opt$state[[1]]
+  expect_null(st$H)
+  expect_length(st$s_list, 3)
+  # a few n-vectors of state, not an n x n matrix
+  expect_lt(as.numeric(object.size(st)), 20 * 8 * 30000)
+})
+
+test_that("lbfgs with full memory matches the dense BFGS update of the identity", {
+  set.seed(452)
+  n <- 6
+  Q <- qr.Q(qr(matrix(rnorm(n * n), n, n)))
+  A <- Q %*% diag(c(1, 2, 5, 10, 20, 40)) %*% t(Q)
+  d <- function(V) -(A %*% V)[, 1]
+  V <- rnorm(n)
+  opt <- create_optimizer("lbfgs", vmats = list(V), learning_rate = 0.02)
+  H <- diag(n); prev_V <- NULL; prev_g <- NULL
+  for (it in 1:5) {
+    g <- -d(V); step <- d(V)
+    if (!is.null(prev_V)) {
+      s <- V - prev_V; y <- g - prev_g; rho <- 1 / sum(s * y)
+      H <- (diag(n) - rho * tcrossprod(s, y)) %*% H %*%
+        (diag(n) - rho * tcrossprod(y, s)) + rho * tcrossprod(s)
+      step <- as.vector(H %*% d(V))
+    }
+    expected <- V + 0.02 * step
+    r <- optimizer_step(opt, 1, V, d(V))
+    expect_equal(r$updated_V, expected)
+    prev_V <- V; prev_g <- g
+    opt <- r$optimizer; V <- r$updated_V
+  }
+})
+
+test_that("lbfgs keeps dimnames, including for the energy's trial points", {
+  dn <- list(paste0("f", 1:3), c("a", "b"))
+  target <- matrix(1, 3, 2, dimnames = dn)
+  E <- function(V) {
+    stopifnot(identical(dimnames(V), dn))
+    sum((V - target)^2)
+  }
+  V <- matrix(c(3, 0, 2, -1, 4, 2), 3, 2, dimnames = dn)
+  opt <- create_optimizer("lbfgs", vmats = list(V), learning_rate = 0.1)
+  # step 1 is a gradient step, step 2 a curvature step (which reaches the
+  # minimum of this quadratic); without dimnames every trial was rejected
+  for (it in 1:2) {
+    r <- optimizer_step(opt, 1, V, -2 * (V - target), full_energy_function = E)
+    expect_identical(dimnames(r$updated_V), dn)
+    expect_lt(E(r$updated_V), E(V))
+    opt <- r$optimizer; V <- r$updated_V
+  }
+})
+
+test_that("lbfgs never turns a rejected or non-finite direction into NaN", {
+  E <- function(V) sum(V^2)
+  V <- c(1, 2)
+  opt <- create_optimizer("lbfgs", vmats = list(V), learning_rate = 0.1)
+  for (bad in list(c(Inf, -1), c(NaN, 1), c(NA, 1))) {
+    r <- optimizer_step(opt, 1, V, bad, full_energy_function = E)
+    expect_equal(r$updated_V, V)
+    r <- optimizer_step(opt, 1, V, bad)
+    expect_equal(r$updated_V, V)
+  }
+  # an ascent direction is rejected by the line search: V is unchanged
+  r <- optimizer_step(opt, 1, V, 2 * V, full_energy_function = E)
+  expect_equal(r$updated_V, V)
+})
+
+test_that("reset_optimizer_state() discards lbfgs curvature history", {
+  d <- function(V) -2 * V
+  V0 <- c(1, 2)
+  opt <- create_optimizer("lbfgs", vmats = list(V0), learning_rate = 0.25)
+  r1 <- optimizer_step(opt, 1, V0, d(V0))
+  r2 <- optimizer_step(r1$optimizer, 1, r1$updated_V, d(r1$updated_V))
+  expect_length(r2$optimizer$state[[1]]$s_list, 1)
+  reset <- reset_optimizer_state(r2$optimizer, list(V0))
+  for (nm in c("s_list", "y_list", "prev_V", "prev_g", "H")) {
+    expect_null(reset$state[[1]][[nm]])
+  }
+  # after a restart from V0, the first step is a plain gradient step again
+  # (stale history would pair V0 with the pre-reset iterate)
+  r <- optimizer_step(reset, 1, V0, d(V0))
+  expect_equal(r$updated_V, V0 + 0.25 * d(V0))
+  expect_length(r$optimizer$state[[1]]$s_list, 0)
+})
+
+test_that("lbfgs rejects invalid tuning parameters up front", {
+  V <- c(1, 2)
+  for (bad in list(0, -1, 2.5, NA, Inf, c(3, 4), "10")) {
+    expect_error(create_optimizer("lbfgs", vmats = list(V), memory = bad),
+      "`memory` must be")
+  }
+  for (bad in list(0, -0.1, NA, NaN, Inf, c(0.1, 0.2), "0.1")) {
+    expect_error(create_optimizer("lbfgs", vmats = list(V), learning_rate = bad),
+      "`learning_rate` must be")
+  }
+  # a named optimizer type dispatches to lbfgs, so it is checked too
+  expect_error(create_optimizer(c(selected = "lbfgs"), vmats = list(V), memory = 0),
+    "`memory` must be")
+  # a learning rate passed to the step is checked as well
+  opt <- create_optimizer("lbfgs", vmats = list(V))
+  expect_error(optimizer_step(opt, 1, V, -2 * V, learning_rate = NA),
+    "`learning_rate` must be")
+  # memory = 1 is valid and keeps a single pair
+  opt <- create_optimizer("lbfgs", vmats = list(V), memory = 1, learning_rate = 0.1)
+  for (it in 1:4) {
+    r <- optimizer_step(opt, 1, V, -2 * V)
+    opt <- r$optimizer; V <- r$updated_V
+  }
+  expect_length(opt$state[[1]]$s_list, 1)
 })
