@@ -69,7 +69,11 @@ partialVolumeCorrection <- function(img, img.gm, img.wm, mask = NULL, proportion
       if (!is.antsImage(others[[nm]])) {
         stop(nm, " must be an antsImage when img is an antsImage")
       }
-      if (!antsImagePhysicalSpaceConsistency(img, others[[nm]])) {
+      # dimensions first (.int_onGrid assumes equal sizes), then the grid,
+      # measured in voxels along every axis: a tolerance in units of the
+      # first axis's spacing missed whole-voxel shifts along finer axes
+      if (!identical(dim(img), dim(others[[nm]])) ||
+        !.int_onGrid(img, others[[nm]])) {
         stop(
           nm, " is not on the same grid (dimensions, spacing, origin and ",
           "direction) as img; resample it to img first, e.g. with ",

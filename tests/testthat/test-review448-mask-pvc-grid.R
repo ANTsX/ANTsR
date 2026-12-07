@@ -46,3 +46,17 @@ test_that("partialVolumeCorrection rejects tissue images off the input grid", {
   expect_error(partialVolumeCorrection(img, gm, wm, mask = mask), "mask is not on the same grid")
   expect_error(partialVolumeCorrection(img, as.array(gm), wm), "must be an antsImage")
 })
+
+test_that("partialVolumeCorrection measures grid shifts per axis in voxels", {
+  # spacing c(5, 0.01): a 0.04 shift is four voxels on the second axis, but
+  # far below a tolerance based on the first axis's spacing
+  img <- as.antsImage(array(10, c(4, 4)), spacing = c(5, 0.01))
+  gm <- as.antsImage(array(c(0.25, rep(1, 15)), c(4, 4)), spacing = c(5, 0.01))
+  wm <- img * 0
+  expect_equal(as.array(partialVolumeCorrection(img, gm, wm))[1], 40)
+  shifted <- antsImageClone(gm)
+  antsSetOrigin(shifted, c(0, 0.04))
+  expect_error(partialVolumeCorrection(img, shifted, wm), "img.gm is not on the same grid")
+  bigger <- as.antsImage(array(1, c(4, 5)), spacing = c(5, 0.01))
+  expect_error(partialVolumeCorrection(img, gm, bigger), "img.wm is not on the same grid")
+})
