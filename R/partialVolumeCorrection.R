@@ -7,7 +7,9 @@
 #'
 #' @param img Low-resolution image to be corrected.  All input images can be
 #' either of type antsImage or numeric vectors (if numeric vectors, the mask is
-#' ignored).
+#' ignored).  When \code{img} is an antsImage, \code{img.gm},
+#' \code{img.wm} and \code{mask} must be antsImages on the same grid
+#' (dimensions, spacing, origin and direction); voxels are paired by index.
 #' @param img.gm Gray matter probability image for partial volume correction.
 #' @param img.wm White matter probability image for partial volume
 #' correction.
@@ -58,6 +60,22 @@ partialVolumeCorrection <- function(img, img.gm, img.wm, mask = NULL, proportion
       mask[img != 0] <- 1
     } else {
       mask <- check_ants(mask)
+    }
+    # voxels are paired by index below, so every image must share img's
+    # grid: a same-size tissue image with another origin, spacing or
+    # direction would be silently paired with the wrong voxels
+    others <- list(img.gm = img.gm, img.wm = img.wm, mask = mask)
+    for (nm in names(others)) {
+      if (!is.antsImage(others[[nm]])) {
+        stop(nm, " must be an antsImage when img is an antsImage")
+      }
+      if (!antsImagePhysicalSpaceConsistency(img, others[[nm]])) {
+        stop(
+          nm, " is not on the same grid (dimensions, spacing, origin and ",
+          "direction) as img; resample it to img first, e.g. with ",
+          "resampleImageToTarget()"
+        )
+      }
     }
     values.img <- img[mask > 0]
     values.gm <- img.gm[mask > 0]

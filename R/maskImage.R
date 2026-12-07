@@ -14,6 +14,9 @@
 #' \code{TRUE}, the output is 1 where \code{img.in} is non-zero and inside the
 #' mask (the intersection of the two), and 0 elsewhere (also where
 #' \code{img.in} is \code{NA}). This is the same as in ANTsPy.
+#' A multichannel \code{img.in} is masked channel by channel (with
+#' \code{binarize = TRUE}, each channel is 1 where that channel is non-zero
+#' and inside the mask); \code{img.mask} must have a single channel.
 #' @return An antsImage the same size as \code{img.in}.
 #' @author Kandel BM and Avants B.
 #' @examples
@@ -30,6 +33,19 @@ maskImage <- function(img.in, img.mask, level = 1, binarize = FALSE) {
   level <- unique(as.numeric(unlist(level)))
   img.in <- check_ants(img.in)
   img.mask <- check_ants(img.mask)
+  if (img.mask@components > 1) {
+    stop("img.mask must be a single-channel image")
+  }
+  if (img.in@components > 1) {
+    # mask each channel as a scalar image and merge them back: assigning
+    # through a mask on a multichannel image ignored binarize = TRUE and
+    # could crash R (in ANTsRCore's antsImage_SetByImage)
+    channels <- lapply(
+      splitChannels(img.in), maskImage,
+      img.mask = img.mask, level = level, binarize = binarize
+    )
+    return(mergeChannels(channels))
+  }
   # one rule for one or several levels: keep img.in where the mask has any of
   # the levels and set every other voxel to 0. (Several levels used to start
   # from img.in * 0, which keeps NA outside the mask, so binarize = TRUE
@@ -42,9 +58,7 @@ maskImage <- function(img.in, img.mask, level = 1, binarize = FALSE) {
   }
   img.out <- antsImageClone(img.in)
   img.out[inmask == 0] <- 0
-  if (binarize && img.out@components > 1) {
-    img.out[img.out != 0] <- 1
-  } else if (binarize) {
+  if (binarize) {
     # a missing (NA) value is not known to be non-zero, so it is 0: the
     # comparison img.out != 0 is true for NA, which made it foreground
     values <- as.array(img.out)

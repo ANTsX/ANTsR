@@ -19,7 +19,10 @@ equals any of these values form the mask; all other voxels are outside it.}
 their value from \code{img.in} and voxels outside it are set to 0. If
 \code{TRUE}, the output is 1 where \code{img.in} is non-zero and inside the
 mask (the intersection of the two), and 0 elsewhere (also where
-\code{img.in} is \code{NA}). This is the same as in ANTsPy.}
+\code{img.in} is \code{NA}). This is the same as in ANTsPy.
+A multichannel \code{img.in} is masked channel by channel (with
+\code{binarize = TRUE}, each channel is 1 where that channel is non-zero
+and inside the mask); \code{img.mask} must have a single channel.}
 }
 \value{
 An antsImage the same size as \code{img.in}.

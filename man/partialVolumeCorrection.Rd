@@ -9,7 +9,9 @@ partialVolumeCorrection(img, img.gm, img.wm, mask = NULL, proportion = 0.4)
 \arguments{
 \item{img}{Low-resolution image to be corrected.  All input images can be
 either of type antsImage or numeric vectors (if numeric vectors, the mask is
-ignored).}
+ignored).  When \code{img} is an antsImage, \code{img.gm},
+\code{img.wm} and \code{mask} must be antsImages on the same grid
+(dimensions, spacing, origin and direction); voxels are paired by index.}
 
 \item{img.gm}{Gray matter probability image for partial volume correction.}
 

@@ -97,6 +97,10 @@ are the ones most likely to change your results.
 * BREAKING: `maskImage(binarize = TRUE)` returns 1 where the image is
   non-zero and the mask matches `level`, as ANTsPy (a single level ignored
   `binarize`; several levels set 1 where the image was 0).
+* FIX: `maskImage()` masks a multichannel image channel by channel. It
+  returned the original intensities with `binarize = TRUE`, and could crash
+  R with a mask that did not cover the whole image. A multichannel
+  `img.mask` is an error.
 * FIX: `antsImageRead(file, dimension = )` keeps the file's components
   (multi-channel images were read as scalar images with wrong values); a file
   ITK cannot read still returns `NA`. `antsImageRead()` without `dimension`
@@ -167,6 +171,11 @@ are the ones most likely to change your results.
   turn NA into 0. Numeric scalar GM/WM fractions are recycled before the
   low-tissue rule is applied; inputs whose lengths differ (other than 1) are
   an error.
+* BREAKING: `partialVolumeCorrection()` with antsImage inputs errors when
+  `img.gm`, `img.wm` or `mask` is not on the grid of `img` (dimensions,
+  spacing, origin and direction). Voxels are paired by index, so a
+  same-size image on another grid was silently paired with the wrong
+  voxels.
 * BREAKING: `rfSegmentation()` and `rfSegmentationPredict()` return the label
   values (factor codes 1..K were returned, so labels {0, 1} became {1, 2});
   models with non-numeric classes still return the codes. The output is an
