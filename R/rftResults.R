@@ -157,7 +157,7 @@ rftResults <- function(x, resels, fwhm, df, fieldType,
     u <- statFieldThresh(
       x = x, pval = pval, nvox = k, n = n, fwhm = fwhm, resels = resels,
       df = df, fieldType = fieldType, threshType = threshType, pp = pp,
-      verbose = verbose
+      verbose = verbose, RPVImg = RPVImg
     )
   } else if (is.numeric(threshType)) {
     u <- threshType
@@ -167,6 +167,7 @@ rftResults <- function(x, resels, fwhm, df, fieldType,
       "specifying the chosen method for calculating a threshold"
     ))
   }
+  kvox <- k # minimum cluster size requested, in voxels
   # cluster FDR keeps the primary height and returns an extent threshold
   if (!is.null(attr(u, "k"))) {
     k <- max(k, attr(u, "k"))
@@ -174,17 +175,32 @@ rftResults <- function(x, resels, fwhm, df, fieldType,
   u <- as.numeric(u)
   D <- x@dimension
   vox2res <- 1 / prod(fwhm)
-  nvox <- length(as.vector(x[x != 0]))
-  mask <- getMask(x)
-  # extract clusters at threshold
-  clust <- labelClusters(x, minClusterSize = k, minThresh = u, maxThresh = Inf)
+  # every cluster at height u, of any size, on the finite voxels only (a
+  # non-finite voxel can never be part of a cluster or a peak); cluster FDR
+  # is adjusted over all of them, with the same extent model as cFDR
+  # selection, and only then filtered
+  allcl <- .int_clusterFDR(x, u,
+    D = D, n = n, resels = resels, df = df, fieldType = fieldType,
+    vox2res = vox2res, RPVImg = RPVImg
+  )
+  keep <- if (identical(threshType, "cFDR")) {
+    # exactly the clusters that passed cluster FDR (and the requested size)
+    allcl$q <= pval & allcl$voxels >= kvox
+  } else {
+    allcl$voxels >= k
+  }
+  # relabel the kept clusters 1, 2, ... in their original (size) order
+  carr <- as.array(allcl$clust)
+  newlab <- integer(max(c(0, allcl$labels)) + 1)
+  newlab[allcl$labels[keep] + 1] <- seq_len(sum(keep))
+  narr <- array(newlab[carr + 1], dim = dim(carr))
+  clust <- as.antsImage(narr, reference = allcl$clust)
   if (!is.null(statdir)) {
     antsImageWrite(clust,
       filename = file.path(statdir, "ClusterImg.nii.gz")
     )
   }
-  # sort so that rows line up with getCentroids(), which is in label order
-  labs <- sort(unique(clust[clust > 0]))
+  labs <- seq_len(sum(keep))
   nclus <- length(labs) # number of clusters
   if (nclus == 0) {
     warning("No clusters survive threshold given the parameters")
@@ -215,58 +231,39 @@ rftResults <- function(x, resels, fwhm, df, fieldType,
 
   # Set-Level----------------------------------------------------
   Pset <- rftPval(D = D, c = nclus, k = k, u = u, n = n, resels = resels, df = df, fieldType = fieldType)$Pcor
-  Ez <- rftPval(D = D, c = 1, k = 0, u = u, n = n, resels = resels, df = df, fieldType = fieldType)$Ec
 
   # Cluster-Level------------------------------------------------
-  ClusterStats[, 4] <- sapply(labs, function(tmp) {
-    (
-      sum(as.array(clust[clust == tmp])) / tmp)
-  })
-  K <- sapply(seq_len(nclus), function(i) {
-    tmp <- ClusterStats[i, 4] # number of voxels in cluster
-    (
-      if (is.null(RPVImg)) {
-        # follows isotropic image assumptions
-        K <- tmp * vox2res
-      } else {
-        RPVImg <- check_ants(RPVImg)
-        # extract resels per voxel in cluster (for non-isotropic image)
-        cmask <- thresholdImage(clust, labs[i], labs[i])
-        rkc <- RPVImg[cmask == 1]
-        lkc <- sum(rkc) / tmp
-        iv <- matrix(resels(cmask, c(1, 1, 1)), nrow = 1)
-        iv <- iv %*% matrix(c(1 / 2, 2 / 3, 2 / 3, 1), ncol = 1)
-        K <- iv * lkc
-      })
-  })
+  ClusterStats[, 4] <- allcl$voxels[keep]
+  K <- allcl$K[keep]
   ClusterStats[, 1] <- sapply(K, function(tmp) {
-    (
-      rftPval(D = D, c = 1, k = tmp, u = u, n = n, resels = resels, df = df, fieldType = fieldType)$Pcor)
-  })
-  # fwe p-value (cluster)
-  ClusterStats[, 3] <- sapply(K, function(tmp) {
-    (
-      rftPval(D = D, c = 1, k = tmp, u = u, n = n, resels = resels, df = df, fieldType = fieldType)$Punc)
-  })
-  # uncorrected p-value (cluster)
-  ClusterStats[, 2] <- p.adjust(ClusterStats[, 3], "BH") # FDR (cluster)
+    rftPval(D = D, c = 1, k = tmp, u = u, n = n, resels = resels, df = df, fieldType = fieldType)$Pcor
+  }) # fwe p-value (cluster)
+  ClusterStats[, 3] <- allcl$p[keep] # uncorrected p-value (cluster)
+  ClusterStats[, 2] <- allcl$q[keep] # FDR (cluster), over all clusters at u
 
   # Peak-Level-----------------------------------------------------
-  PeakStats[, 4] <- sapply(labs, function(tmp) {
-    (
-      max(x[clust == tmp]))
-  }) # max value for each cluster
+  xarr <- as.array(.int_finiteField(x))
+  PeakStats[, 4] <- vapply(labs, function(tmp) max(xarr[narr == tmp]),
+    numeric(1)
+  ) # max value for each cluster
   PeakStats[, 1] <- sapply(
     PeakStats[, 4],
     function(tmp) {
-      (
-        rftPval(D = D, c = 1, k = 0, u = tmp, n = n, resels = resels, df = df, fieldType = fieldType)$Pcor)
+      rftPval(D = D, c = 1, k = 0, u = tmp, n = n, resels = resels, df = df, fieldType = fieldType)$Pcor
     }
   ) # fwe p-value (peak)
-  PeakStats[, 2] <- p.adjust(sapply(PeakStats[, 4], function(tmp) {
-    (
-      rftPval(D = D, c = 1, k = 0, u = tmp, n = n, resels = resels, df = df, fieldType = fieldType)$Ec / Ez)
-  }), "BH") # FDR (peak)
+  # FDR (peak): q-values of all local maxima above the reference height, as
+  # spm_P_peakFDR; for pFDR that is the primary height used to choose u, so
+  # a peak that passed keeps the adjusted value it passed with
+  href <- if (identical(threshType, "pFDR")) {
+    min(u, .int_upperTailQuantile(pp, df, fieldType))
+  } else {
+    u
+  }
+  pk <- .int_peakFDR(as.array(x), href,
+    D = D, n = n, resels = resels, df = df, fieldType = fieldType
+  )
+  PeakStats[, 2] <- pk$q[match(PeakStats[, 4], pk$values)]
   # uncorrected p-value (peak), from the upper tail so that strong peaks
   # keep their precision; df[2] for chi-square as in euler()
   PeakStats[, 3] <- sapply(PeakStats[, 4], function(tmp) {

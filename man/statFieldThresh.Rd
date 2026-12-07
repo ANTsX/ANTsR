@@ -15,7 +15,8 @@ statFieldThresh(
   fieldType,
   threshType,
   pp = 0.001,
-  verbose = FALSE
+  verbose = FALSE,
+  RPVImg = NULL
 )
 }
 \arguments{
@@ -52,6 +53,11 @@ F-fields use \code{df[1]} and \code{df[2]}.}
 \item{pp}{primary (initial) p-value threshold used in FDR methods}
 
 \item{verbose}{enables verbose output}
+
+\item{RPVImg}{optional resels-per-voxel image (e.g. from
+\code{\link{estSmooth}}); with \code{"cFDR"} cluster extents are then
+measured in resels from it, as in \code{\link{rftResults}}, instead of
+with the global \code{fwhm}}
 }
 \value{
 Outputs a statistical value to be used for threshold a SPM.

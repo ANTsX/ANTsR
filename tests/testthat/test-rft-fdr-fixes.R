@@ -89,3 +89,113 @@ test_that("rftResults rows match centroids and zero clusters is handled", {
   r2 <- rftResults(img2, res2, c(1, 1), c(1, 20), "T", threshType = 4)
   expect_equal(nrow(r2$ClusterStats), 1)
 })
+
+# --- review of #491: selection and reporting agree -------------------------
+res20_fix <- resels(makeImage(c(20, 20, 20), 1), c(1, 1, 1))
+peak_field_fix <- function(peaks) {
+  set.seed(1)
+  a <- array(rnorm(20^3, sd = 0.5), dim = c(20, 20, 20))
+  for (p in peaks) a[p[1], p[2], p[3]] <- p[4]
+  a
+}
+
+test_that("rftResults reports the peak FDR values the pFDR threshold used", {
+  z <- as.antsImage(peak_field_fix(list(
+    c(5, 5, 5, 6), c(15, 15, 15, 4.5), c(5, 15, 5, 3.2)
+  )))
+  u <- statFieldThresh(z, .05, 1, 1, c(1, 1, 1), res20_fix, c(1, 1), "Z", "pFDR")
+  expect_equal(as.numeric(u), 4.5, tolerance = 1e-6)
+  r <- rftResults(z, res20_fix, c(1, 1, 1), c(1, 1), "Z", threshType = "pFDR")
+  ps <- r$PeakStats
+  # every reported peak passed, so its adjusted value is at most 0.05
+  expect_true(all(ps[, "Pfdr"] <= 0.05))
+  # and equals BH over all peaks above the primary height (6, 4.5, 3.2)
+  primary <- qnorm(0.001, lower.tail = FALSE)
+  Eu <- rftPval(3, 1, 0, primary, 1, res20_fix, c(1, 1), "Z")$Ec
+  q <- p.adjust(pmin(sapply(c(6, 4.5, 3.2), function(h) {
+    rftPval(3, 1, 0, h, 1, res20_fix, c(1, 1), "Z")$Ec
+  }) / Eu, 1), "BH")
+  expect_equal(unname(ps[ps[, "MaxStat"] == 4.5, "Pfdr"]), round(q[2], 4))
+})
+
+test_that("non-finite voxels are never reported as peaks or cluster voxels", {
+  a <- peak_field_fix(list(c(15, 15, 15, 4.5)))
+  a[3, 3, 3] <- Inf
+  a[3, 3, 4] <- 5 # finite voxel next to the Inf one
+  a[10, 10, 10] <- NaN
+  z <- as.antsImage(a)
+  u <- statFieldThresh(z, .05, 1, 1, c(1, 1, 1), res20_fix, c(1, 1), "Z", "pFDR")
+  expect_equal(as.numeric(u), 4.5, tolerance = 1e-6)
+  r <- rftResults(z, res20_fix, c(1, 1, 1), c(1, 1), "Z", threshType = "pFDR")
+  expect_true(all(is.finite(r$PeakStats[, "MaxStat"])))
+  expect_equal(sort(unname(r$PeakStats[, "MaxStat"])), c(4.5, 5))
+  expect_true(all(r$PeakStats[, "Pfdr"] <= 0.05))
+  # the cluster next to the Inf voxel has one (finite) voxel
+  expect_equal(unname(r$ClusterStats[, "Voxels"]), c(1, 1))
+  expect_equal(as.array(r$ClusterImage)[3, 3, 3], 0)
+  # cluster FDR extents skip the infinite voxel as well
+  b <- array(0.1, dim = c(20, 20, 20))
+  b[3:7, 3:7, 3:7] <- 5
+  b[8, 5, 5] <- Inf # touches the cube
+  zc <- as.antsImage(b)
+  rc <- rftResults(zc, res20_fix, c(1, 1, 1), c(1, 1), "Z", threshType = "cFDR")
+  expect_equal(unname(rc$ClusterStats[, "Voxels"]), 125)
+})
+
+test_that("cluster FDR selects and reports with the same extent model", {
+  arr <- array(0.1, dim = c(20, 20, 20))
+  arr[3:7, 3:7, 3:7] <- 5
+  arr[15:16, 15, 15] <- 5
+  z <- as.antsImage(arr)
+  for (rpv in list(NULL, makeImage(c(20, 20, 20), 0.5), {
+    r <- makeImage(c(20, 20, 20), 1)
+    r[z > 4] <- 0.001
+    r
+  })) {
+    u <- tryCatch(
+      statFieldThresh(z, .05, 1, 1, c(1, 1, 1), res20_fix, c(1, 1), "Z", "cFDR",
+        RPVImg = rpv
+      ),
+      error = function(e) NULL
+    )
+    if (is.null(u)) {
+      # nothing passes: rftResults agrees instead of keeping clusters
+      expect_error(
+        rftResults(z, res20_fix, c(1, 1, 1), c(1, 1), "Z",
+          threshType = "cFDR", RPVImg = rpv
+        ),
+        "FDR threshold"
+      )
+    } else {
+      r <- rftResults(z, res20_fix, c(1, 1, 1), c(1, 1), "Z",
+        threshType = "cFDR", RPVImg = rpv
+      )
+      expect_true(all(r$ClusterStats[, "Pfdr"] <= 0.05))
+    }
+  }
+  # the cluster FDR column is adjusted over all clusters at the height,
+  # before small clusters are dropped
+  r1 <- rftResults(z, res20_fix, c(1, 1, 1), c(1, 1), "Z", threshType = 4, k = 1)
+  r2 <- rftResults(z, res20_fix, c(1, 1, 1), c(1, 1), "Z", threshType = 4, k = 10)
+  expect_equal(nrow(r2$ClusterStats), 1)
+  expect_equal(unname(r2$ClusterStats[1, "Pfdr"]),
+    unname(r1$ClusterStats[r1$ClusterStats[, "Voxels"] == 125, "Pfdr"]))
+})
+
+test_that("estSmooth gives a finite, scale-free FWHM for a single image", {
+  set.seed(2)
+  for (dims in list(c(64, 64), c(32, 32, 32))) {
+    img <- smoothImage(as.antsImage(array(rnorm(prod(dims)), dims)), 2)
+    m <- img * 0 + 1
+    s1 <- estSmooth(img, m, verbose = FALSE)
+    s2 <- estSmooth(img * 10, m, verbose = FALSE)
+    expect_true(all(is.finite(s1$fwhm)))
+    expect_equal(s1$fwhm, s2$fwhm)
+    # Gaussian kernel sigma = 2 has FWHM sqrt(8 log 2) * 2 = 4.71
+    expect_true(all(abs(s1$fwhm - sqrt(8 * log(2)) * 2) < 1))
+    # a global estimate: one positive RPV value inside the mask (the first
+    # row/column/slice has no backward neighbour and is excluded)
+    v <- as.array(s1$RPVImg)
+    expect_equal(length(unique(round(v[v > 0], 10))), 1)
+  }
+})

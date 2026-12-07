@@ -25,6 +25,10 @@
 #' }
 #' @param pp primary (initial) p-value threshold used in FDR methods
 #' @param verbose enables verbose output
+#' @param RPVImg optional resels-per-voxel image (e.g. from
+#' \code{\link{estSmooth}}); with \code{"cFDR"} cluster extents are then
+#' measured in resels from it, as in \code{\link{rftResults}}, instead of
+#' with the global \code{fwhm}
 #' @return Outputs a statistical value to be used for threshold a SPM.
 #' For \code{"cFDR"} this is the primary height, with the FDR cluster-extent
 #' threshold (in voxels, at least \code{nvox}) in \code{attr(u, "k")}.
@@ -82,7 +86,8 @@
 #' }
 #' @export statFieldThresh
 statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
-                            fieldType, threshType, pp = .001, verbose = FALSE) {
+                            fieldType, threshType, pp = .001, verbose = FALSE,
+                            RPVImg = NULL) {
   D <- x@dimension
   vox2res <- 1 / prod(fwhm)
   k <- nvox * vox2res
@@ -112,75 +117,129 @@ statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
     # the conventions used in euler() (Worsley et al., 1996): T and
     # chi-square fields use df[2], F-fields use df[1] and df[2]
     stat <- .int_upperTailQuantile(pp, df, fieldType)
-    xarr <- as.array(x)
     if (threshType == "pFDR") {
       # topological peak FDR (Chumbley et al., 2010; spm_uc_peakFDR): BH on
       # the conditional p-values of local maxima above the primary height,
       # p_i = E[EC](peak_i) / E[EC](stat).  The threshold is the observed
-      # height of the last peak that passes.
-      peakvals <- sort(.int_localMaxima(xarr, stat), decreasing = TRUE)
-      if (length(peakvals) == 0) {
+      # height of the last peak that passes.  rftResults() reports the same
+      # adjusted values (.int_peakFDR).
+      pk <- .int_peakFDR(as.array(x), stat,
+        D = D, n = n, resels = resels, df = df, fieldType = fieldType,
+        verbose = verbose
+      )
+      if (length(pk$values) == 0) {
         stop("No voxels survive the primary threshold given the parameters")
       }
-      Eu <- rftPval(D = D, c = 1, k = 0, u = stat, n = n, resels = resels, df = df, fieldType = fieldType)$Ec
-      if (isTRUE(verbose)) {
-        progress <- txtProgressBar(min = 0, max = length(peakvals), style = 3)
-      }
-      ps <- numeric(length(peakvals))
-      for (i in seq_along(peakvals)) {
-        ps[i] <- rftPval(
-          D = D, c = 1, k = 0, u = peakvals[i], n = n, resels = resels,
-          df = df, fieldType = fieldType
-        )$Ec / Eu
-        if (isTRUE(verbose)) {
-          setTxtProgressBar(progress, i)
-        }
-      }
-      if (isTRUE(verbose)) {
-        close(progress)
-      }
-      ps <- pmin(ps, 1)
-      j <- .int_bhLastPass(ps, pval)
-      if (is.na(j)) {
+      passing <- pk$q <= pval
+      if (!any(passing)) {
         stop("No voxels survive FDR threshold given the parameters")
       }
-      u <- max(peakvals[order(ps)][j], stat)
+      u <- max(min(pk$values[passing]), stat)
     } else {
       # cluster FDR (spm_uc_clusterFDR): clusters at the fixed primary
       # height, BH on their uncorrected extent p-values P(extent >= k | stat).
-      # The height stays at the primary threshold; the FDR extent threshold
-      # (in voxels) is returned as attr(u, "k").
-      fdrclust <- as.array(labelClusters(x, minClusterSize = 1, minThresh = stat, maxThresh = Inf))
-      fdrlabs <- sort(unique(fdrclust[fdrclust > 0]))
-      if (length(fdrlabs) == 0) {
+      # The height stays at the primary threshold; the smallest passing
+      # extent (in voxels) is returned as attr(u, "k").  rftResults() reports
+      # the same clusters and adjusted values (.int_clusterFDR).
+      cl <- .int_clusterFDR(x, stat,
+        D = D, n = n, resels = resels, df = df, fieldType = fieldType,
+        vox2res = vox2res, RPVImg = RPVImg, verbose = verbose
+      )
+      if (length(cl$labels) == 0) {
         stop("No voxels survive the primary threshold given the parameters")
       }
-      extents <- vapply(fdrlabs, function(lab) sum(fdrclust == lab), numeric(1))
-      if (isTRUE(verbose)) {
-        progress <- txtProgressBar(min = 0, max = length(extents), style = 3)
-      }
-      ps <- numeric(length(extents))
-      for (i in seq_along(extents)) {
-        ps[i] <- rftPval(
-          D = D, c = 1, k = extents[i] * vox2res, u = stat, n = n,
-          resels = resels, df = df, fieldType = fieldType
-        )$Punc
-        if (isTRUE(verbose)) {
-          setTxtProgressBar(progress, i)
-        }
-      }
-      if (isTRUE(verbose)) {
-        close(progress)
-      }
-      j <- .int_bhLastPass(ps, pval)
-      if (is.na(j)) {
+      passing <- cl$q <= pval
+      if (!any(passing)) {
         stop("No voxels survive FDR threshold given the parameters")
       }
       u <- stat
-      attr(u, "k") <- max(extents[order(ps)][j], nvox)
+      attr(u, "k") <- max(min(cl$voxels[passing]), nvox)
     }
   }
   u
+}
+
+# x with its non-finite voxels (NA, NaN, Inf, -Inf) set below every finite
+# value, so that thresholding and labelling treat them as absent: a voxel
+# the peak search ignores can then never form or join a reported cluster.
+.int_finiteField <- function(x) {
+  arr <- as.array(x)
+  bad <- !is.finite(arr)
+  if (!any(bad)) {
+    return(x)
+  }
+  fin <- arr[!bad]
+  arr[bad] <- if (length(fin)) min(fin) - 1 - abs(min(fin)) else -1
+  as.antsImage(arr, reference = x)
+}
+
+# Peak FDR q-values (BH-adjusted conditional peak p-values
+# E[EC](peak) / E[EC](h)) of every local maximum at or above height h.
+# Used both to choose the pFDR threshold and to report Pfdr in rftResults(),
+# so the two always agree.
+.int_peakFDR <- function(xarr, h, D, n, resels, df, fieldType,
+                         verbose = FALSE) {
+  values <- sort(.int_localMaxima(xarr, h), decreasing = TRUE)
+  if (length(values) == 0) {
+    return(list(values = numeric(0), q = numeric(0)))
+  }
+  Eh <- rftPval(D = D, c = 1, k = 0, u = h, n = n, resels = resels,
+    df = df, fieldType = fieldType)$Ec
+  if (isTRUE(verbose)) {
+    progress <- txtProgressBar(min = 0, max = length(values), style = 3)
+  }
+  ps <- numeric(length(values))
+  for (i in seq_along(values)) {
+    ps[i] <- rftPval(D = D, c = 1, k = 0, u = values[i], n = n,
+      resels = resels, df = df, fieldType = fieldType)$Ec / Eh
+    if (isTRUE(verbose)) setTxtProgressBar(progress, i)
+  }
+  if (isTRUE(verbose)) close(progress)
+  list(values = values, q = p.adjust(pmin(ps, 1), "BH"))
+}
+
+# Extent of each labelled cluster in resels: voxels / prod(fwhm), or, with
+# an RPV image, from the resels per voxel inside the cluster.
+.int_clusterResels <- function(clust, labels, voxels, vox2res, RPVImg = NULL) {
+  if (is.null(RPVImg)) {
+    return(voxels * vox2res)
+  }
+  RPVImg <- check_ants(RPVImg)
+  vapply(seq_along(labels), function(i) {
+    cmask <- thresholdImage(clust, labels[i], labels[i])
+    lkc <- sum(RPVImg[cmask == 1]) / voxels[i]
+    iv <- matrix(resels(cmask, c(1, 1, 1)), nrow = 1)
+    as.numeric(iv %*% matrix(c(1 / 2, 2 / 3, 2 / 3, 1), ncol = 1)) * lkc
+  }, numeric(1))
+}
+
+# Every cluster of x at height u (finite voxels only, any size): labels,
+# voxel counts, extents in resels, uncorrected extent p-values and their
+# BH-adjusted q-values.  Used both to choose the cFDR extent and to report
+# Pfdr in rftResults(), with the same extent model.
+.int_clusterFDR <- function(x, u, D, n, resels, df, fieldType, vox2res,
+                            RPVImg = NULL, verbose = FALSE) {
+  clust <- labelClusters(.int_finiteField(x),
+    minClusterSize = 1, minThresh = u, maxThresh = Inf
+  )
+  carr <- as.array(clust)
+  labels <- sort(unique(carr[carr > 0]))
+  voxels <- vapply(labels, function(lab) sum(carr == lab), numeric(1))
+  K <- .int_clusterResels(clust, labels, voxels, vox2res, RPVImg)
+  if (isTRUE(verbose) && length(K)) {
+    progress <- txtProgressBar(min = 0, max = length(K), style = 3)
+  }
+  p <- numeric(length(K))
+  for (i in seq_along(K)) {
+    p[i] <- rftPval(D = D, c = 1, k = K[i], u = u, n = n, resels = resels,
+      df = df, fieldType = fieldType)$Punc
+    if (isTRUE(verbose)) setTxtProgressBar(progress, i)
+  }
+  if (isTRUE(verbose) && length(K)) close(progress)
+  list(
+    clust = clust, labels = labels, voxels = voxels, K = K, p = p,
+    q = if (length(p)) p.adjust(p, "BH") else numeric(0)
+  )
 }
 
 # quantile with upper-tail probability p for the given field type
@@ -192,14 +251,6 @@ statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
     X = qchisq(p, df[2], lower.tail = FALSE),
     stop("fieldType must be one of Z, T, F or X")
   )
-}
-
-# rank (in increasing p order) of the last p-value passing Benjamini-Hochberg
-# at level q, inclusive (p_(j) <= j q / m); NA if none pass
-.int_bhLastPass <- function(p, q) {
-  ps <- sort(p)
-  pass <- which(ps <= seq_along(ps) / length(ps) * q)
-  if (length(pass) == 0) NA_integer_ else max(pass)
 }
 
 # Values of the local maxima at or above height u, one value per peak.
