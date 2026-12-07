@@ -8,6 +8,12 @@
   decrease, the inverse-Hessian estimate is reset and the plain descent
   direction is searched instead. Without `full_energy_function` the step is
   unchanged (learning rate times the search direction).
+* FIX: the `"lbfgs"` optimizer is now limited-memory: it keeps the last
+  `memory` (default 10) curvature pairs instead of a dense inverse Hessian,
+  which needed 7.2 GB for 30,000 coefficients. Its line search keeps the
+  parameters' `dimnames` (an objective that relies on them rejected every
+  trial step), and a rejected or non-finite direction leaves the parameters
+  unchanged instead of making them `NaN`.
 
 # ANTsR 0.7.0
 

@@ -644,46 +644,83 @@ optimizer_step.adadelta <- function(optimizer, i, V_current, descent_gradient, .
 }
 
 
+# Apply the L-BFGS inverse-Hessian estimate to v (two-loop recursion), with
+# H0 = I. s_list and y_list hold the stored curvature pairs, oldest first.
+# With every pair kept this equals the dense BFGS update of the identity, but
+# needs O(m n) memory instead of O(n^2).
+.lbfgs_apply_H <- function(s_list, y_list, v) {
+  m <- length(s_list)
+  if (m == 0) return(v)
+  rho <- vapply(seq_len(m), function(j) 1 / sum(s_list[[j]] * y_list[[j]]),
+                numeric(1))
+  a <- numeric(m)
+  q <- v
+  for (j in rev(seq_len(m))) {
+    a[j] <- rho[j] * sum(s_list[[j]] * q)
+    q <- q - a[j] * y_list[[j]]
+  }
+  r <- q
+  for (j in seq_len(m)) {
+    b <- rho[j] * sum(y_list[[j]] * r)
+    r <- r + (a[j] - b) * s_list[[j]]
+  }
+  r
+}
+
 #' @export
 optimizer_step.lbfgs <- function(optimizer, i, V_current, descent_gradient,
                                  full_energy_function = NULL, ...) {
-  # Quasi-Newton (BFGS inverse-Hessian) step on the flattened parameters.
-  # Works for vector or matrix parameters.
+  # Limited-memory BFGS step on the flattened parameters. Works for vector,
+  # matrix or array parameters.
   #
   # Sign convention: `descent_gradient` is d = -grad(E). The curvature pair
   # therefore uses the ASCENT gradient g = -d:
   #   s = V_k - V_{k-1},   y = g_k - g_{k-1} = -(d_k - d_{k-1}),
   # so that s'y > 0 for a convex E. The search direction is
   #   p = -H g = H d,
-  # which is a descent direction whenever H is positive definite (the BFGS
-  # update keeps it so when s'y > 0). On the first step, or when the curvature
-  # condition fails, the step falls back to the supplied descent direction d
-  # (i.e. H = I for this step).
+  # where H is the L-BFGS inverse-Hessian estimate built from the last
+  # `memory` (default 10) pairs with H0 = I (two-loop recursion; H is never
+  # formed, so memory use is O(memory * n), not O(n^2)). Pairs with s'y <= 0
+  # are not stored. On the first step, or when the new pair fails the
+  # curvature condition, the step uses the supplied descent direction d.
   #
   # Step length: with `full_energy_function`, a backtracking Armijo line
   # search along p chooses the step t, starting from 1 for a curvature step
   # (the natural quasi-Newton step) and from lr otherwise, so the energy never
-  # increases. If no acceptable step exists along H d, H is reset to I and the
-  # search is repeated along d; if that also fails, V is left unchanged.
-  # Without `full_energy_function`, the learning rate scales the step exactly
-  # once: V_{k+1} = V_k + lr * p.
+  # increases. If no acceptable step exists along H d, the stored pairs are
+  # discarded and the search is repeated along d; if that also fails, V is
+  # left unchanged. Without `full_energy_function`, the learning rate scales
+  # the step exactly once: V_{k+1} = V_k + lr * p.
   state <- optimizer$state[[i]]
   params <- optimizer$params
   args <- list(...)
   lr <- args$learning_rate %||% params$learning_rate %||% 0.1
+  memory <- params$memory %||% 10L
 
-  # Save original shape
-  orig_dim <- dim(V_current)
+  # V's shape, with its dimnames and other attributes: candidates and the
+  # result are written into a copy of V_current
+  as_V <- function(v) {
+    out <- V_current
+    storage.mode(out) <- "double"
+    out[] <- v
+    out
+  }
 
-  # Flatten to vector
   V_vec <- as.vector(V_current)
   d_vec <- as.vector(descent_gradient)
+  n <- length(V_vec)
+  if (length(d_vec) != n || !all(is.finite(d_vec))) {
+    # no usable direction: leave V (and the curvature history) unchanged
+    return(list(updated_V = V_current, optimizer = optimizer))
+  }
   g_vec <- -d_vec  # ascent gradient of E
 
-  n <- length(V_vec)
-  if (is.null(state$H) || !is.matrix(state$H) || !is.numeric(state$H) ||
-      nrow(state$H) != n || ncol(state$H) != n) {
-    state$H <- diag(n)
+  s_list <- state$s_list
+  y_list <- state$y_list
+  if (!is.list(s_list) || !is.list(y_list) || length(s_list) != length(y_list) ||
+      any(lengths(s_list) != n) || any(lengths(y_list) != n)) {
+    s_list <- list()
+    y_list <- list()
   }
 
   step_dir <- d_vec  # fallback: the supplied descent direction
@@ -694,20 +731,27 @@ optimizer_step.lbfgs <- function(optimizer, i, V_current, descent_gradient,
     y <- g_vec - state$prev_g
     sy <- sum(s * y)
     if (is.finite(sy) && sy > 1e-12) {
-      rho <- 1 / sy
-      I <- diag(n)
-      state$H <- (I - rho * tcrossprod(s, y)) %*% state$H %*%
-        (I - rho * tcrossprod(y, s)) + rho * tcrossprod(s)
-      step_dir <- as.vector(state$H %*% d_vec)
-      used_curvature <- TRUE
+      s_list <- c(s_list, list(s))
+      y_list <- c(y_list, list(y))
+      if (length(s_list) > memory) {
+        keep <- seq.int(length(s_list) - memory + 1L, length(s_list))
+        s_list <- s_list[keep]
+        y_list <- y_list[keep]
+      }
+      curv_dir <- .lbfgs_apply_H(s_list, y_list, d_vec)
+      if (all(is.finite(curv_dir))) {
+        step_dir <- curv_dir
+        used_curvature <- TRUE
+      } else {
+        s_list <- list()
+        y_list <- list()
+      }
     }
   }
 
   if (is.function(full_energy_function)) {
-    # the energy is defined on V's original shape
-    E_vec <- function(v) {
-      full_energy_function(if (!is.null(orig_dim)) array(v, orig_dim) else v)
-    }
+    # the energy is defined on V's original shape (and dimnames)
+    E_vec <- function(v) full_energy_function(as_V(v))
     t <- .robust_backtracking_linesearch(
       V_current = V_vec, descent_direction = step_dir,
       ascent_gradient = g_vec, energy_function = E_vec,
@@ -715,7 +759,8 @@ optimizer_step.lbfgs <- function(optimizer, i, V_current, descent_gradient,
     )
     if (t == 0 && used_curvature) {
       # H d gave no acceptable decrease: discard the curvature estimate
-      state$H <- diag(n)
+      s_list <- list()
+      y_list <- list()
       step_dir <- d_vec
       t <- .robust_backtracking_linesearch(
         V_current = V_vec, descent_direction = step_dir,
@@ -723,25 +768,22 @@ optimizer_step.lbfgs <- function(optimizer, i, V_current, descent_gradient,
         initial_step_size = lr
       )
     }
-    V_vec_new <- V_vec + t * step_dir
+    # a rejected step leaves V exactly as it was (0 * step_dir could be NaN)
+    V_vec_new <- if (t > 0) V_vec + t * step_dir else V_vec
   } else {
     # Apply step (learning rate applied once)
     V_vec_new <- V_vec + lr * step_dir
   }
 
-  # Reshape back to original shape
-  if (!is.null(orig_dim)) {
-    updated_V <- matrix(V_vec_new, nrow = orig_dim[1], ncol = orig_dim[2])
-  } else {
-    updated_V <- V_vec_new
-  }
-
   # Save state (ascent gradient, for the next curvature pair)
+  state$H <- NULL
+  state$s_list <- s_list
+  state$y_list <- y_list
   state$prev_V <- V_vec
   state$prev_g <- g_vec
   optimizer$state[[i]] <- state
 
-  return(list(updated_V = updated_V, optimizer = optimizer))
+  return(list(updated_V = as_V(V_vec_new), optimizer = optimizer))
 }
 
 
