@@ -22,7 +22,11 @@ mask (the intersection of the two), and 0 elsewhere (also where
 \code{img.in} is \code{NA}). This is the same as in ANTsPy.
 A multichannel \code{img.in} is masked channel by channel (with
 \code{binarize = TRUE}, each channel is 1 where that channel is non-zero
-and inside the mask); \code{img.mask} must have a single channel.}
+and inside the mask); \code{img.mask} must have a single channel.
+\code{img.mask} must be on the same grid as \code{img.in} (dimensions,
+spacing, origin and direction), and its values are compared with
+\code{level} exactly, as numbers (level 1.4 matches no voxel of an
+integer label image).}
 }
 \value{
 An antsImage the same size as \code{img.in}.

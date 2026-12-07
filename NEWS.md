@@ -101,6 +101,10 @@ are the ones most likely to change your results.
   returned the original intensities with `binarize = TRUE`, and could crash
   R with a mask that did not cover the whole image. A multichannel
   `img.mask` is an error.
+* BREAKING: `maskImage()` errors when `img.mask` is not on the grid of
+  `img.in` (a same-size mask on another grid selected the wrong voxels), and
+  compares mask values with `level` as numbers: `level` was converted to the
+  mask's pixel type, so level 1.4 matched label 1 of an unsigned-char mask.
 * FIX: `antsImageRead(file, dimension = )` keeps the file's components
   (multi-channel images were read as scalar images with wrong values); a file
   ITK cannot read still returns `NA`. `antsImageRead()` without `dimension`
@@ -176,6 +180,9 @@ are the ones most likely to change your results.
   spacing, origin and direction). Voxels are paired by index, so a
   same-size image on another grid was silently paired with the wrong
   voxels.
+* FIX: `partialVolumeCorrection()` uses one mask rule: voxels where `mask`
+  is greater than 0 are corrected and all others are 0. A missing mask
+  value was corrected, and a negative one kept its original value.
 * BREAKING: `rfSegmentation()` and `rfSegmentationPredict()` return the label
   values (factor codes 1..K were returned, so labels {0, 1} became {1, 2});
   models with non-numeric classes still return the codes. The output is an

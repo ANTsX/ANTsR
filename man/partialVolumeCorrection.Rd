@@ -18,7 +18,8 @@ ignored).  When \code{img} is an antsImage, \code{img.gm},
 \item{img.wm}{White matter probability image for partial volume
 correction.}
 
-\item{mask}{Brain mask for image.}
+\item{mask}{Brain mask for image: voxels where it is greater than 0 are
+corrected, and all others (including missing values) are set to 0.}
 
 \item{proportion}{Ratio of activity for white matter to gray matter.
 Assumed to be 0.4.  Must be a single finite non-negative number.}

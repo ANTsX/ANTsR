@@ -13,7 +13,8 @@
 #' @param img.gm Gray matter probability image for partial volume correction.
 #' @param img.wm White matter probability image for partial volume
 #' correction.
-#' @param mask Brain mask for image.
+#' @param mask Brain mask for image: voxels where it is greater than 0 are
+#' corrected, and all others (including missing values) are set to 0.
 #' @param proportion Ratio of activity for white matter to gray matter.
 #' Assumed to be 0.4.  Must be a single finite non-negative number.
 #' @return Returns partial volume corrected antsImage (or numeric vector for
@@ -81,9 +82,13 @@ partialVolumeCorrection <- function(img, img.gm, img.wm, mask = NULL, proportion
         )
       }
     }
-    values.img <- img[mask > 0]
-    values.gm <- img.gm[mask > 0]
-    values.wm <- img.wm[mask > 0]
+    # one inclusion rule for selecting and for clearing voxels: inside where
+    # the mask is > 0 (a missing or non-positive mask value is outside)
+    inmask <- as.array(mask)
+    inmask <- !is.na(inmask) & inmask > 0
+    values.img <- as.array(img)[inmask]
+    values.gm <- as.array(img.gm)[inmask]
+    values.wm <- as.array(img.wm)[inmask]
   } else if (is.numeric(img)) {
     # recycle scalars (e.g. one GM/WM fraction for every voxel) before the
     # index sets below are computed
@@ -125,8 +130,8 @@ partialVolumeCorrection <- function(img, img.gm, img.wm, mask = NULL, proportion
     img.corrected <- antsImageClone(
       img, .int_floatingPixelType(img)
     )
-    img.corrected[mask > 0] <- values.corrected
-    img.corrected[mask == 0] <- 0
+    img.corrected[inmask] <- values.corrected
+    img.corrected[!inmask] <- 0
     return(img.corrected)
   }
 }

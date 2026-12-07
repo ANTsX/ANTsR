@@ -60,3 +60,36 @@ test_that("partialVolumeCorrection measures grid shifts per axis in voxels", {
   bigger <- as.antsImage(array(1, c(4, 5)), spacing = c(5, 0.01))
   expect_error(partialVolumeCorrection(img, gm, bigger), "img.wm is not on the same grid")
 })
+
+test_that("maskImage rejects a mask off the image grid", {
+  img <- as.antsImage(matrix(1:9, 3))
+  m <- img * 0 + 1
+  shifted <- antsImageClone(m)
+  antsSetOrigin(shifted, c(1, 0))
+  expect_error(maskImage(img, shifted), "not on the same grid")
+  expect_error(maskImage(img, as.antsImage(matrix(1, 3, 4))), "not on the same grid")
+  f <- mc_fixture()
+  expect_error(maskImage(f$mc, {
+    s2 <- f$a * 0 + 1; antsSetSpacing(s2, c(1, 2)); s2
+  }), "not on the same grid")
+})
+
+test_that("maskImage compares levels as numbers, not in the mask's pixel type", {
+  img <- as.antsImage(matrix(c(5, 6, 7, 8), 2))
+  lab <- as.antsImage(matrix(c(1, 1, 2, 0), 2), pixeltype = "unsigned char")
+  expect_equal(sum(as.array(maskImage(img, lab, level = 1.4))), 0)
+  expect_equal(as.array(maskImage(img, lab, level = 1)),
+    matrix(c(5, 6, 0, 0), 2), ignore_attr = TRUE)
+  expect_equal(as.array(maskImage(img, lab, level = c(1, 2))),
+    matrix(c(5, 6, 7, 0), 2), ignore_attr = TRUE)
+})
+
+test_that("partialVolumeCorrection uses one inclusion rule for the mask", {
+  img <- as.antsImage(matrix(10, 2, 2))
+  gm <- img * 0 + 0.5
+  wm <- img * 0 + 0.5
+  mask <- as.antsImage(matrix(c(NA, -1, 0, 1), 2))
+  out <- as.array(partialVolumeCorrection(img, gm, wm, mask = mask))
+  expect_equal(out[4], 10 / (0.5 + 0.4 * 0.5))
+  expect_equal(out[1:3], c(0, 0, 0))
+})
