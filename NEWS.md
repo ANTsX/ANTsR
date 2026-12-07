@@ -1,4 +1,4 @@
-# ANTsR 0.7.0
+# ANTsR (development version)
 
 * NEW: the `"lbfgs"` optimizer step uses a backtracking Armijo line search
   when `full_energy_function` is supplied (as `simlr()` and `nsa_flow()` do),
@@ -9,8 +9,27 @@
   direction is searched instead. Without `full_energy_function` the step is
   unchanged (learning rate times the search direction).
 
-* MAINT: requires ANTsRCore >= 0.8.6, where a failed ANTs routine is an R
-  error instead of a silent return value of 1. `n3BiasFieldCorrection()`
+# ANTsR 0.7.0
+
+* MAINT: requires ANTsRCore >= 0.10.0, which builds ANTs `24e85d3b`
+  (ANTs main, 2026-11-19) against ITKR 0.7.0 (ITK `18d89fd6`). Changes
+  that reach ANTsR through its image methods:
+  * `/`, `%%` and `%/%` on an integer (`unsigned int` or `unsigned char`)
+    image are computed in double, as in R, and return a `float` image:
+    `5 / 2` is `2.5`, and dividing by zero gives `Inf` or `NaN` instead of
+    killing R. `%%` and `%/%` follow R's rules for every pixel type (e.g.
+    `-1 %% 5` is `4`).
+  * Mismatched masks, out-of-range indices and wrong-length spacing or
+    origin raise an R error instead of reading or writing outside the
+    image.
+  * `createJacobianDeterminantImage()` may give slightly different results
+    for warps whose images have a non-identity direction matrix.
+
+* CI: checks and coverage run on `ubuntu-latest` again. ITKR 0.7.0's ITK
+  includes the fix that lets it build with GCC 15.
+
+* MAINT: since ANTsRCore 0.8.6, a failed ANTs routine is an R error
+  instead of a silent return value of 1. `n3BiasFieldCorrection()`
   now errors when N3 fails (it no longer warns and returns the input
   uncorrected).
 
@@ -100,9 +119,26 @@
   descent rather than the ascent gradient, so the BFGS update never ran on
   convex objectives.
 
-* FIX: `invariant_orthogonality_defect()` is now the scale-invariant version
-  (a non-normalized duplicate in `simlr.R` was masking it), and
+* BREAKING: with `optimizationStyle` set to `rmsprop`, `nadam`, `lars`,
+  `psgd`, `sgd_momentum` or `adagrad`, `simlr()` results change. These
+  optimizers now follow `simlr()`'s learning-rate schedule, which starts at
+  1.0 (as `adam` already did). Previously they used their own defaults
+  (0.001 to 0.1), so they barely moved from the initial solution. The default
+  `bidirectional_lookahead`, which uses a line search, is not affected.
+
+* BREAKING: `invariant_orthogonality_defect()` is now the scale-invariant
+  version (a non-normalized duplicate in `simlr.R` was masking it), and
   `gradient_invariant_orthogonality_defect()` returns its exact gradient.
+  The defect is now divided by `||A||_F^4`, so its values change scale. This
+  changes `simlr()` results with an `"ortho"` constraint (e.g.
+  `constraint = "orthox0.1x1"`): the orthogonality penalty weighed against
+  the similarity term is scaled by `1 / ||V||_F^4`. With typical loadings
+  `||V||_F` is about 0.5, so the penalty is roughly 10x heavier; lower the
+  weight (the second field of `constraint`) to recover the old balance. The
+  default `"nsaflowx0.5x10"` constraint does not use this penalty, but the
+  `feature_orthogonality` values that `simlr()` reports in `energyPath`
+  change scale. `simlr_feature_orth()`, `orth_residual()` and
+  `nsa_flow_torch()` also now report or use the scale-invariant value.
   Identical duplicate definitions of `optimal_simlr_initializer()`,
   `plot_energy_decomposition()`, `clip_gradient_norm()` and internal helpers
   were removed.

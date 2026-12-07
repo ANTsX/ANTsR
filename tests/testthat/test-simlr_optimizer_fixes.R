@@ -188,6 +188,22 @@ test_that("nsa_flow never returns a point worse than its start", {
   }
 })
 
+test_that("nsa_flow returns a constrained Y even when no iteration beats the start", {
+  # X0 is non-negative with orthogonal (disjoint-support) columns, and Y0 is
+  # X0 plus small negatives where X0 is zero, so the cleaned-up start
+  # pmax(Y0, 0) = X0 has zero energy and no iteration can improve on it.
+  p <- 40; k <- 4
+  X0 <- matrix(0, p, k)
+  for (j in seq_len(k)) X0[((j - 1) * 10 + 1):(j * 10), j] <- seq(0.5, 1, length.out = 10)
+  Y0 <- X0
+  Y0[X0 == 0] <- -seq(0.01, 0.1, length.out = sum(X0 == 0))
+  r <- nsa_flow(Y0, X0 = X0, w = 0.5, max_iter = 20, apply_nonneg = TRUE,
+                retraction = "none", optimizer = "adam")
+  expect_equal(r$best_Y_iteration, 0)
+  expect_gte(min(r$Y), 0)
+  expect_equal(unname(r$Y), X0)
+})
+
 test_that("lbfgs: first step moves along the supplied descent direction, lr applied once", {
   # E(V) = sum(V^2); descent gradient d = -grad(E) = -2 V.
   E <- function(V) sum(V^2)

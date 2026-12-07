@@ -18,10 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         config:
-          # ubuntu-latest (26.04, GCC 15) fails building ITKR from source until
-          # ANTsX/ITKR picks up ITK 4f275769e3; ubuntu-24.04 (GCC 13) builds.
           - {os: ubuntu-latest,   r: 'release'}
-          - {os: ubuntu-24.04,    r: 'release'}
           - {os: macos-latest,    r: 'release'}
           # R >= 4.7 ships macOS binaries as .tar.xz, not .tgz
           - {os: macos-latest,    r: 'devel'}
