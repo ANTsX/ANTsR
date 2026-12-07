@@ -1,4 +1,4 @@
-# ANTsR (development version)
+# ANTsR 0.7.0
 
 * MAINT: requires ANTsRCore >= 0.10.0, which builds ANTs `24e85d3b`
   (ANTs main, 2026-11-19) against ITKR 0.7.0 (ITK `18d89fd6`). Changes
@@ -17,10 +17,8 @@
 * CI: checks and coverage run on `ubuntu-latest` again. ITKR 0.7.0's ITK
   includes the fix that lets it build with GCC 15.
 
-# ANTsR 0.7.0
-
-* MAINT: requires ANTsRCore >= 0.8.6, where a failed ANTs routine is an R
-  error instead of a silent return value of 1. `n3BiasFieldCorrection()`
+* MAINT: since ANTsRCore 0.8.6, a failed ANTs routine is an R error
+  instead of a silent return value of 1. `n3BiasFieldCorrection()`
   now errors when N3 fails (it no longer warns and returns the input
   uncorrected).
 
