@@ -455,6 +455,9 @@ test_that("lbfgs rejects invalid tuning parameters up front", {
     expect_error(create_optimizer("lbfgs", vmats = list(V), learning_rate = bad),
       "`learning_rate` must be")
   }
+  # a named optimizer type dispatches to lbfgs, so it is checked too
+  expect_error(create_optimizer(c(selected = "lbfgs"), vmats = list(V), memory = 0),
+    "`memory` must be")
   # a learning rate passed to the step is checked as well
   opt <- create_optimizer("lbfgs", vmats = list(V))
   expect_error(optimizer_step(opt, 1, V, -2 * V, learning_rate = NA),

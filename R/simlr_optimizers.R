@@ -78,14 +78,15 @@ create_optimizer <- function(optimizer_type = "hybrid_adam", vmats, ...) {
     state = state,
     params = list(...) # Store any extra params like beta1, beta2, learning rates
   )
-  if (identical(optimizer_type, "lbfgs")) {
-    # fail here, not on a later step
-    .lbfgs_check_params(optimizer$params$memory, optimizer$params$learning_rate)
-  }
   
   # Assign a class based on the type, which enables S3 dispatch
   class(optimizer) <- c(optimizer_type, "simlr_optimizer")
-  
+  if (inherits(optimizer, "lbfgs")) {
+    # fail here, not on a later step (checked on the class, which is what
+    # dispatches to optimizer_step.lbfgs, so e.g. a named type is covered)
+    .lbfgs_check_params(optimizer$params$memory, optimizer$params$learning_rate)
+  }
+
   return(optimizer)
 }
 
