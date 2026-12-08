@@ -77,6 +77,13 @@ Produces a threshold value based on cluster or voxel level statistics
 A statistical threshold level is determined using the estimated p-value \code{pval}
 given the provided parameters. "cRFT" and "pRFT" specify the method of estimation
 should use RFT cluster and peak statistic estimates respectively.
+The threshold is the lowest height with a corrected p-value of at most
+\code{pval}, found by stepping down from the largest finite value (in steps
+of 0.01, or 1/10000 of the value range if larger) and bisecting the step
+where the p-value first exceeds \code{pval}. The corrected p-value need not
+be monotone in the height, so a crossing narrower than the step can be
+missed; if no sampled height fails, the smallest finite value is returned
+with a warning.
 
 In addition to RFT based thresholds the user may choose to utilize
 topological false-discovery rate (FDR) thresholds (Chumbley et al., 2010).

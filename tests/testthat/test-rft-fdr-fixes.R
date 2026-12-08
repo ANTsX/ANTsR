@@ -319,7 +319,29 @@ test_that("RFT cutoff search ends when every height passes", {
   x <- as.antsImage(array(rnorm(400), c(20, 20)) * m)
   expect_warning(
     u <- statFieldThresh(x, .05, 1, 1, c(500, 500), res, c(1, 20), "T", "pRFT"),
-    "every height"
+    "No crossing found"
   )
   expect_equal(u, min(as.array(x)))
+})
+
+test_that("RFT cutoff search finds a narrow crossing in a wide value range", {
+  m <- array(0, c(20, 20))
+  g <- expand.grid(1:20, 1:20)
+  r <- sqrt((g[, 1] - 10.5)^2 + (g[, 2] - 10.5)^2)
+  m[r > 5 & r < 8] <- 1
+  res <- resels(as.antsImage(m), c(260, 260))
+  pc <- function(h) rftPval(2, 1, 0, h, 1, res, c(1, 20), "T")$Pcor
+  # nonmonotone: above .05 only for heights within about 0.26 of 0
+  expect_gt(pc(0), .05)
+  expect_lt(pc(-1), .05)
+  expect_lt(pc(1), .05)
+  a <- array(0, c(20, 20)) * m
+  a[m == 1][1:2] <- c(-10.5, 100)
+  x <- as.antsImage(a)
+  u <- expect_silent(
+    statFieldThresh(x, .05, 1, 1, c(260, 260), res, c(1, 20), "T", "pRFT")
+  )
+  expect_lte(pc(u), .05)
+  expect_gt(u, 0)
+  expect_lt(u, .5)
 })

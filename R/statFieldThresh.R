@@ -43,6 +43,13 @@
 #' A statistical threshold level is determined using the estimated p-value \code{pval}
 #' given the provided parameters. "cRFT" and "pRFT" specify the method of estimation
 #' should use RFT cluster and peak statistic estimates respectively.
+#' The threshold is the lowest height with a corrected p-value of at most
+#' \code{pval}, found by stepping down from the largest finite value (in steps
+#' of 0.01, or 1/10000 of the value range if larger) and bisecting the step
+#' where the p-value first exceeds \code{pval}. The corrected p-value need not
+#' be monotone in the height, so a crossing narrower than the step can be
+#' missed; if no sampled height fails, the smallest finite value is returned
+#' with a warning.
 #'
 #' In addition to RFT based thresholds the user may choose to utilize
 #' topological false-discovery rate (FDR) thresholds (Chumbley et al., 2010).
@@ -116,22 +123,28 @@ statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
     if (alphaAt(hi) > pval) {
       stop("No voxels survive threshold given the parameters")
     }
-    # walk down (in steps of .01, or 1/1000 of the range if that is larger)
-    # to the first height whose corrected p-value exceeds pval, never below
-    # the smallest value, then bisect that step: u is the lowest height found
-    # with a corrected p-value of at most pval (stepping alone overshot it)
-    step <- max(.01, (hi - lower) / 1000)
+    # walk down (in steps of .01, or 1/10000 of the range if that is
+    # larger, so the walk stays finite) to the first sampled height whose
+    # corrected p-value exceeds pval, never below the smallest value, then
+    # bisect that step: u is the lowest height found with a corrected
+    # p-value of at most pval (stepping alone overshot it).  The corrected
+    # p-value need not be monotone, so a crossing narrower than the step
+    # can be missed
+    step <- max(.01, (hi - lower) / 10000)
     repeat {
       lo <- max(hi - step, lower)
       if (lo >= hi || !isTRUE(alphaAt(lo) <= pval)) break
       hi <- lo
     }
     if (hi <= lower) {
-      # every height down to the smallest value passes, e.g. when the search
-      # region is so small that the corrected p-value never reaches pval
+      # no sampled height down to the smallest value fails, e.g. when the
+      # search region is so small that the corrected p-value never exceeds
+      # pval (or exceeds it only between two sampled heights)
       warning(
-        "The corrected p-value is at most pval at every height down to the ",
-        "smallest value of x; returning that value as the threshold"
+        "No crossing found: the corrected p-value is at most pval at every ",
+        "sampled height (step ", signif(step, 3), ") from the largest down ",
+        "to the smallest finite value of x; returning the smallest value as ",
+        "the threshold. A crossing narrower than the step may be missed."
       )
       u <- lower
     } else {
