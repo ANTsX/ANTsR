@@ -9,8 +9,10 @@ cropImage(image, labelImage, label = 1)
 \arguments{
 \item{image}{antsImage to crop}
 
-\item{labelImage}{antsImage with label values.
-If not supplied, estimated from data.}
+\item{labelImage}{antsImage with label values, on the grid of
+\code{image} (same dimensions, spacing, origin and direction).
+If not supplied, estimated from data (from the first channel of a
+multichannel image).}
 
 \item{label}{the label value to use}
 }

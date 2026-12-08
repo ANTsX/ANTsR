@@ -11,14 +11,25 @@ maskImage(img.in, img.mask, level = 1, binarize = FALSE)
 
 \item{img.mask}{Mask or label image.}
 
-\item{level}{Level(s) at which to mask image.  If vector or list
-of values, output image is non-zero at all locations where label image
-matches any of the levels specified.}
+\item{level}{Level(s) at which to mask image: a single value (e.g.
+\code{1}) or several (e.g. \code{1:3}). Voxels where \code{img.mask}
+equals any of these values form the mask; all other voxels are outside it.}
 
-\item{binarize}{binarize the output image?}
+\item{binarize}{If \code{FALSE} (the default), voxels inside the mask keep
+their value from \code{img.in} and voxels outside it are set to 0. If
+\code{TRUE}, the output is 1 where \code{img.in} is non-zero and inside the
+mask (the intersection of the two), and 0 elsewhere (also where
+\code{img.in} is \code{NA}). This is the same as in ANTsPy.
+A multichannel \code{img.in} is masked channel by channel (with
+\code{binarize = TRUE}, each channel is 1 where that channel is non-zero
+and inside the mask); \code{img.mask} must have a single channel.
+\code{img.mask} must be on the same grid as \code{img.in} (dimensions,
+spacing, origin and direction), and its values are compared with
+\code{level} exactly, as numbers (level 1.4 matches no voxel of an
+integer label image).}
 }
 \value{
-An object of type antsImage.
+An antsImage the same size as \code{img.in}.
 }
 \description{
 Mask an input image by a mask image.  If the mask image has multiple labels,

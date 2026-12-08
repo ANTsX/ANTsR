@@ -20,13 +20,24 @@ reconstructed image.  If this is a mask image, the reconstruction will only
 use patches in the mask.}
 
 \item{strideLength}{Defines the sequential patch overlap for
-\code{maxNumberOfPatches = all}.  Can be a image-dimensional vector or a scalar.}
+\code{maxNumberOfPatches = all}.  Can be a image-dimensional vector or a scalar.
+Must be the \code{strideLength} passed to \code{extractImagePatches()};
+an error is raised when the number of patches does not match it.}
 
 \item{domainImageIsMask}{boolean specifying whether the domain image is a
-mask used to limit the region of reconstruction from the patches.}
+mask used to limit the region of reconstruction from the patches.  The
+patches are then those from \code{extractImagePatches( image, patchSize,
+"all", strideLength = strideLength, maskImage = domainImage )}.}
 }
 \value{
-an ANTs image.
+an ANTs image with the geometry of \code{domainImage}.  Its pixel
+type is \code{"float"}, or \code{"double"} when \code{domainImage} is
+double or unsigned int or a patch value cannot be stored exactly in a
+float (e.g. beyond 2^24, or 1 + 2^-30), so a mask of any type does not
+truncate or round the patch values.  An empty
+list of patches (with \code{domainImageIsMask = TRUE}) gives an image of
+zeros, with the number of channels \code{extractImagePatches()} recorded
+on the list.
 }
 \description{
 Reconstruct image from a list of patches.

@@ -34,11 +34,22 @@ antsImageClone <- function(in_image, out_pixeltype = in_image@pixeltype) {
     mychanns <- splitChannels(in_image)
     for (k in 1:length(mychanns))
     {
-      img_clone <- ANTsRCore::AntsImageClone(mychanns[[k]], out_pixeltype)
+      img_clone <- .int_antsImageClone(mychanns[[k]], out_pixeltype)
       mychanns[[k]] <- img_clone
     }
     return(mergeChannels(mychanns))
   }
 
-  ANTsRCore::AntsImageClone(in_image, out_pixeltype)
+  .int_antsImageClone(in_image, out_pixeltype)
+}
+
+# ANTsRCore (0.8.6 and earlier) does not set the components slot when it
+# clones a 3-D double image to unsigned int, so the clone could not be read
+# (e.g. as.array() failed); the clone is single-channel, so set it here.
+.int_antsImageClone <- function(in_image, out_pixeltype) {
+  out <- ANTsRCore::AntsImageClone(in_image, out_pixeltype)
+  if (length(out@components) == 0) {
+    out@components <- 1L
+  }
+  out
 }

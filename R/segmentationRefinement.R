@@ -235,9 +235,7 @@ segmentationRefinement.train <- function(
       falseNegativeLabel <- 1 # type II
       falsePositiveLabel <- 0 # type I
 
-      segmentationSingleLabelImage <- thresholdImage(antsImageClone(
-        segmentationImages[[i]], "float"
-      ), label, label, 1, 0)
+      segmentationSingleLabelImage <- .int_singleLabelImage(segmentationImages[[i]], label)
       segmentationSingleLabelArray <- as.array(segmentationSingleLabelImage)
 
       if (length(which(segmentationSingleLabelArray == 1)) == 0) {
@@ -293,9 +291,7 @@ segmentationRefinement.train <- function(
       }
       roiMaskArray <- as.array(roiMaskImage)
 
-      truthSingleLabelImage <- thresholdImage(antsImageClone(
-        truthLabelImages[[i]], "float"
-      ), label, label, 1, 0)
+      truthSingleLabelImage <- .int_singleLabelImage(truthLabelImages[[i]], label)
       truthSingleLabelArray <- as.array(truthSingleLabelImage)
 
       mislabeledVoxelsMaskArray <- (truthSingleLabelArray -
@@ -390,7 +386,9 @@ segmentationRefinement.train <- function(
 
       wholeMaskImage <- segmentationSingleLabelArray
       wholeMaskImage[which(wholeMaskImage != 1)] <- 1
-      wholeMaskImage <- as.antsImage(wholeMaskImage)
+      # an array is read in the feature image's voxel space; as.antsImage()
+      # gave it a default header, which is off the grid of an image with
+      # another origin
 
       subjectDataPerLabel <- matrix(NA,
         nrow = sum(
@@ -749,8 +747,8 @@ segmentationRefinement.predict <- function(
 
   segmentationArray <- as.array(segmentationImage)
 
-  # we add a row of zeros to use with max.col to
-  # stand in for a '0' label (i.e. background)
+  # we add a row of 0.5s to use with max.col to
+  # stand in for a '0' label (i.e. background) when no label has p > 0.5
   foregroundProbabilitiesPerLabel <- matrix()
   if (!is.element(0, labelSet)) {
     foregroundProbabilitiesPerLabel <-
@@ -758,7 +756,7 @@ segmentationRefinement.predict <- function(
         nrow = length(labelSet) + 1,
         ncol = length(as.array(segmentationImage))
       )
-    foregroundProbabilitiesPerLabel[, length(labelSet) + 1] <- 0.5
+    foregroundProbabilitiesPerLabel[length(labelSet) + 1, ] <- 0.5
   } else {
     foregroundProbabilitiesPerLabel <-
       matrix(0,
@@ -768,6 +766,10 @@ segmentationRefinement.predict <- function(
   }
 
   foregroundProbabilityImages <- list()
+  # the probabilities are fractions, so they get a float image with the
+  # segmentation's header: taking the segmentation's own pixel type (e.g.
+  # unsigned char for integer labels) truncated 0.9 to 0
+  probabilityReference <- antsImageClone(segmentationImage, "float")
 
   for (l in 1:length(labelSet))
   {
@@ -775,16 +777,13 @@ segmentationRefinement.predict <- function(
 
     message("Predicting for label ", label, ".")
 
-    segmentationSingleLabelImage <- thresholdImage(
-      antsImageClone(segmentationImage, "float"),
-      label, label, 1, 0
-    )
+    segmentationSingleLabelImage <- .int_singleLabelImage(segmentationImage, label)
     segmentationSingleLabelArray <- as.array(segmentationSingleLabelImage)
 
     if (length(which(segmentationSingleLabelArray == 1)) == 0) {
       foregroundProbabilityImages[[l]] <- as.antsImage(
         array(0, dim = dim(segmentationArray)),
-        reference = segmentationImage
+        reference = probabilityReference
       )
       message("    Warning:  No voxels exist for label ", label, ".")
       next
@@ -835,7 +834,7 @@ segmentationRefinement.predict <- function(
 
     wholeMaskImage <- segmentationSingleLabelArray
     wholeMaskImage[which(wholeMaskImage != 1)] <- 1
-    wholeMaskImage <- as.antsImage(wholeMaskImage)
+    # an array is read in the feature image's voxel space (see .train)
 
     # Accumulate data for prediction
 
@@ -925,7 +924,7 @@ segmentationRefinement.predict <- function(
         foregroundProbabilitiesPerLabel[l, ],
         dim = dim(segmentationArray)
       ),
-      reference = segmentationImage
+      reference = probabilityReference
     )
   }
 
@@ -949,4 +948,17 @@ segmentationRefinement.predict <- function(
     RefinedSegmentationImage = refinedSegmentationImage,
     ForegroundProbabilityImages = foregroundProbabilityImages
   ))
+}
+
+
+# A float 0/1 image, with the header of image, of the voxels equal to label.
+# The comparison is made on the image's own values: thresholding a float copy
+# rounded labels above 2^24, so e.g. 16777216 also matched 16777217.
+.int_singleLabelImage <- function(image, label) {
+  arr <- as.array(image)
+  as.antsImage(
+    array(as.numeric(!is.na(arr) & arr == label), dim = dim(arr)),
+    pixeltype = "float", spacing = antsGetSpacing(image),
+    origin = antsGetOrigin(image), direction = antsGetDirection(image)
+  )
 }

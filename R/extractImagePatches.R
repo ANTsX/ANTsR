@@ -8,9 +8,12 @@
 #' @param strideLength Defines the sequential patch overlap for
 #' \code{maxNumberOfPatches = "all"}.  Can be a image-dimensional vector or a scalar.
 #' @param maskImage optional image specifying the sampling region for
-#' the patches when \code{maximumNumberOfPatches} does not equal "all".
-#' The way we constrain patch selection using a mask is by forcing
-#' each returned patch to have a masked voxel at its center.
+#' the patches.  The way we constrain patch selection using a mask is by
+#' forcing each returned patch to have a masked voxel at its center.  With
+#' \code{maxNumberOfPatches = "all"}, the patches on the
+#' \code{strideLength} grid whose center is masked are returned, in grid
+#' order, which is what \code{reconstructImageFromPatches()} expects with
+#' the same \code{strideLength} and \code{domainImageIsMask = TRUE}.
 #' @param randomSeed integer seed that allows reproducible patch extraction
 #' across runs.
 #' @param returnAsArray specifies the return type of the function.  If
@@ -18,6 +21,27 @@
 #' a single patch.  Otherwise the return type is an array of size
 #' \code{dim( numberOfPatches, patchSize )}.
 #' @param randomize boolean controlling whether we randomize indices when masking.
+#' Ignored when \code{maxNumberOfPatches = "all"}.
+#'
+#' @details
+#' When \code{maskImage} is given, candidate patches are those whose center
+#' voxel is masked and that lie entirely within the image.  These candidates
+#' are ordered with the last index varying fastest (as in ANTsPy's
+#' \code{np.where()}, unmasked \code{maxNumberOfPatches = "all"} extraction
+#' and \code{reconstructImageFromPatches()}).  Earlier versions ordered them
+#' with the first index fastest, so callers that stored masked patches
+#' (\code{randomize = FALSE}) alongside previously computed coordinates or
+#' patch indices must recompute them.  The center of a patch is its middle
+#' voxel, or the lower of the two middle voxels for an even size, as in
+#' \code{cropImageFromCenterPoint()}.  Earlier versions put it one voxel
+#' too low for odd sizes such as 5 and 9, so masked patches of those sizes
+#' change.  With \code{randomize = FALSE}, the
+#' first \code{maxNumberOfPatches} candidates in this order are returned;
+#' with \code{randomize = TRUE}, \code{maxNumberOfPatches} are sampled.
+#' \code{extractImagePatches()} and \code{extractImagePatchCoordinates()}
+#' called with the same arguments (and \code{randomSeed}) return the same
+#' number of patches in the same order, so the i-th coordinate is the corner
+#' (or center) of the i-th patch.
 #'
 #' @return a list (or array) of image patches.
 #' @author Tustison NJ
@@ -35,6 +59,7 @@
 extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
   strideLength = 1, maskImage = NULL, randomSeed, returnAsArray = FALSE, randomize=TRUE )
 {
+  .int_checkPatchMask( image, maskImage )
   if ( ! missing( randomSeed ) )
     {
     set.seed( randomSeed )
@@ -71,118 +96,17 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
 
   patchList <- list()
   patchArray <- array( data = NA )
-  midPatchIndex <- round( patchSize / 2 )
-
-  numberOfExtractedPatches <- maxNumberOfPatches
+  # offset of the patch center from the patch corner
+  midPatchOffset <- .patchCenterOffset( patchSize )
 
   if( tolower( maxNumberOfPatches ) == 'all' )
     {
-    strideLengthVector <- strideLength
-    if( length( strideLength ) == 1 )
-      {
-      strideLengthVector <- rep.int( strideLength, dimensionality )
-      } else if( length( strideLength ) != dimensionality ) {
-      stop( paste0( "strideLength is not a scalar or vector of
-        length dimensionality." ) )
-      } else if( any( strideLength < 1 ) ) {
-      stop( paste0( "strideLength elements must be positive integers." ) )
-      }
-
-    numberOfExtractedPatches <- 1
-
-    indices <- list()
-    for( d in seq_len( dimensionality ) )
-      {
-      indices[[d]] <- seq.int( from = 1, to = imageSize[d] - patchSize[d] + 1,
-        by = strideLengthVector[d] )
-      numberOfExtractedPatches <-
-        numberOfExtractedPatches * length( indices[[d]] )
-      }
-
-    if( returnAsArray )
-      {
-      if( numberOfImageComponents == 1 )
-        {
-        patchArray <- array( data = NA,
-          dim = c( numberOfExtractedPatches, patchSize ) )
-        } else {
-        patchArray <- array( data = NA, dim =
-          c( numberOfExtractedPatches, patchSize, numberOfImageComponents ) )
-        }
-      }
-
-    count <- 1
-    if( dimensionality == 2 )
-      {
-      for( i in indices[[1]] )
-        {
-        for( j in indices[[2]] )
-          {
-          startIndex <- c( i, j )
-          endIndex <- startIndex + patchSize - 1
-
-          if( numberOfImageComponents == 1 )
-            {
-            patch <- imageArray[startIndex[1]:endIndex[1],
-              startIndex[2]:endIndex[2]]
-            } else {
-            patch <- imageArray[startIndex[1]:endIndex[1],
-              startIndex[2]:endIndex[2],]
-            }
-
-          if( returnAsArray )
-            {
-            if( numberOfImageComponents == 1 )
-              {
-              patchArray[count,,] <- patch
-              } else {
-              patchArray[count,,,] <- patch
-              }
-            } else {
-            patchList[[count]] <- patch
-            }
-
-          count <- count + 1
-          }
-        }
-      } else {
-      for( i in indices[[1]] )
-        {
-        for( j in indices[[2]] )
-          {
-          for( k in indices[[3]] )
-            {
-            startIndex <- c( i, j, k )
-            endIndex <- startIndex + patchSize - 1
-
-            if( numberOfImageComponents == 1 )
-              {
-              patch <- imageArray[startIndex[1]:endIndex[1],
-                startIndex[2]:endIndex[2], startIndex[3]:endIndex[3]]
-              } else {
-              patch <- imageArray[startIndex[1]:endIndex[1],
-                startIndex[2]:endIndex[2], startIndex[3]:endIndex[3],]
-              }
-
-            if( returnAsArray )
-              {
-              if( numberOfImageComponents == 1 )
-                {
-                patchArray[count,,,] <- patch
-                } else {
-                patchArray[count,,,,] <- patch
-                }
-              } else {
-              patchList[[count]] <- patch
-              }
-
-            count <- count + 1
-            }
-          }
-        }
-      }
+    randomIndices <- .patchGridCorners( imageSize, patchSize, strideLength,
+      maskArray = if( !is.null( maskImage ) ) as.array( maskImage ) )
+    numberOfExtractedPatches <- nrow( randomIndices )
     } else {
 
+    numberOfExtractedPatches <- maxNumberOfPatches
     randomIndices <-
       array( data = NA, dim = c( maxNumberOfPatches, dimensionality ) )
 
@@ -192,42 +116,51 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
       maskArray[which( maskArray != 0 )] <- 1
 
       # The way we constrain patch selection using a mask is by assuming that
-      # each patch must have a masked voxel at its midPatchIndex.
+      # each patch must have a masked voxel at its center (midPatchOffset from the corner).
 
       maskIndices <- which( maskArray != 0, arr.ind = TRUE )
+      # which() lists the first index fastest; order the patches with the
+      # last index fastest instead, as ANTsPy's np.where() and as
+      # reconstructImageFromPatches() consumes them
+      maskIndices <- maskIndices[do.call( order,
+        unname( as.data.frame( maskIndices ) ) ), , drop = FALSE]
 
       shiftedMaskIndices <- maskIndices
       removeIndices <- c()
       for( d in seq_len( dimensionality ) )
         {
-        shiftedMaskIndices[, d] <- maskIndices[, d] - midPatchIndex[d]
+        # Patch corner; the patch must lie entirely within the image
+        shiftedMaskIndices[, d] <- maskIndices[, d] - midPatchOffset[d]
         removeIndices <- append( removeIndices, which( shiftedMaskIndices[, d] <= 0 ) )
-        shiftedMaskIndices[, d] <- maskIndices[, d] + midPatchIndex[d]
-        removeIndices <- append( removeIndices, which( shiftedMaskIndices[, d] > imageSize[d] ) )
+        removeIndices <- append( removeIndices,
+          which( shiftedMaskIndices[, d] + patchSize[d] - 1 > imageSize[d] ) )
         }
 
       removeIndices <- unique( removeIndices )
       if( length( removeIndices ) > 0 )
         {
-        maskIndices <- maskIndices[-removeIndices,]
+        maskIndices <- maskIndices[-removeIndices, , drop = FALSE]
         }
 
       # After pruning the mask indices, which were originally defined in terms of the
-      # midPatchIndex, we subtract the midPatchIndex so that it's now defined at the
+      # patch center, we subtract midPatchOffset so that it's now defined at the
       # corner for patch selection.
 
       for( d in seq_len( dimensionality ) )
         {
-        maskIndices[, d] <- maskIndices[, d] - midPatchIndex[d]
+        maskIndices[, d] <- maskIndices[, d] - midPatchOffset[d]
         }
 
       numberOfExtractedPatches <- min( maxNumberOfPatches, nrow( maskIndices ) )
       if( randomize )
         {
         randomIndices <- maskIndices[
-          sample.int( nrow( maskIndices ), numberOfExtractedPatches ),]
+          sample.int( nrow( maskIndices ), numberOfExtractedPatches ), , drop = FALSE]
         } else {
-        randomIndices <- maskIndices
+        # first numberOfExtractedPatches in order, as in
+        # extractImagePatchCoordinates()
+        randomIndices <- maskIndices[
+          seq_len( numberOfExtractedPatches ), , drop = FALSE]
         }
       } else {
       for( d in seq_len( dimensionality ) )
@@ -236,67 +169,67 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
           imageSize[d] - patchSize[d] + 1, maxNumberOfPatches, replace = TRUE )
         }
       }
+    }
 
-    if( returnAsArray )
+  if( returnAsArray )
+    {
+    if( numberOfImageComponents == 1 )
+      {
+      patchArray <- array( data = NA,
+        dim = c( numberOfExtractedPatches, patchSize ) )
+      } else {
+      patchArray <- array( data = NA, dim =
+        c( numberOfExtractedPatches, patchSize, numberOfImageComponents ) )
+      }
+    }
+
+  startIndex <- rep( 1, dimensionality )
+  for( i in seq_len( numberOfExtractedPatches ) )
+    {
+    startIndex <- randomIndices[i,]
+    endIndex <- startIndex + patchSize - 1
+
+    if( dimensionality == 2 )
       {
       if( numberOfImageComponents == 1 )
         {
-        patchArray <- array( data = NA,
-          dim = c( numberOfExtractedPatches, patchSize ) )
+        patch <- imageArray[startIndex[1]:endIndex[1],
+          startIndex[2]:endIndex[2], drop = FALSE]
         } else {
-        patchArray <- array( data = NA, dim =
-          c( numberOfExtractedPatches, patchSize, numberOfImageComponents ) )
+        patch <- imageArray[startIndex[1]:endIndex[1],
+          startIndex[2]:endIndex[2], , drop = FALSE]
+        }
+      } else {
+      if( numberOfImageComponents == 1 )
+        {
+        patch <- imageArray[startIndex[1]:endIndex[1],
+          startIndex[2]:endIndex[2], startIndex[3]:endIndex[3], drop = FALSE]
+        } else {
+        patch <- imageArray[startIndex[1]:endIndex[1],
+          startIndex[2]:endIndex[2], startIndex[3]:endIndex[3], , drop = FALSE]
         }
       }
 
-    startIndex <- rep( 1, dimensionality )
-    for( i in seq_len( numberOfExtractedPatches ) )
+    if( returnAsArray )
       {
-      startIndex <- randomIndices[i,]
-      endIndex <- startIndex + patchSize - 1
-
       if( dimensionality == 2 )
         {
         if( numberOfImageComponents == 1 )
           {
-          patch <- imageArray[startIndex[1]:endIndex[1],
-            startIndex[2]:endIndex[2]]
+          patchArray[i,,] <- patch
           } else {
-          patch <- imageArray[startIndex[1]:endIndex[1],
-            startIndex[2]:endIndex[2],]
+          patchArray[i,,,] <- patch
           }
         } else {
         if( numberOfImageComponents == 1 )
           {
-          patch <- imageArray[startIndex[1]:endIndex[1],
-            startIndex[2]:endIndex[2], startIndex[3]:endIndex[3]]
+          patchArray[i,,,] <- patch
           } else {
-          patch <- imageArray[startIndex[1]:endIndex[1],
-            startIndex[2]:endIndex[2], startIndex[3]:endIndex[3],]
+          patchArray[i,,,,] <- patch
           }
         }
-
-      if( returnAsArray )
-        {
-        if( dimensionality == 2 )
-          {
-          if( numberOfImageComponents == 1 )
-            {
-            patchArray[i,,] <- patch
-            } else {
-            patchArray[i,,,] <- patch
-            }
-          } else {
-          if( numberOfImageComponents == 1 )
-            {
-            patchArray[i,,,] <- patch
-            } else {
-            patchArray[i,,,,] <- patch
-            }
-          }
-        } else {
-        patchList[[i]] <- patch
-        }
+      } else {
+      patchList[[i]] <- patch
       }
     }
 
@@ -304,6 +237,13 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
     {
     return( patchArray )
     } else {
+    if( length( patchList ) == 0 )
+      {
+      # an empty list carries no patch, so record the dimensions of one (as
+      # an empty array does) for reconstructImageFromPatches()
+      attr( patchList, "patchDimension" ) <- if( numberOfImageComponents > 1 )
+        c( patchSize, numberOfImageComponents ) else patchSize
+      }
     return( patchList )
     }
 }
@@ -319,9 +259,12 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
 #' @param strideLength Defines the sequential patch overlap for
 #' \code{maxNumberOfPatches = "all"}.  Can be a image-dimensional vector or a scalar.
 #' @param maskImage optional image specifying the sampling region for
-#' the patches when \code{maximumNumberOfPatches} does not equal "all".
-#' The way we constrain patch selection using a mask is by forcing
-#' each returned patch to have a masked voxel at its center.
+#' the patches.  The way we constrain patch selection using a mask is by
+#' forcing each returned patch to have a masked voxel at its center.  With
+#' \code{maxNumberOfPatches = "all"}, the patches on the
+#' \code{strideLength} grid whose center is masked are returned, in grid
+#' order, which is what \code{reconstructImageFromPatches()} expects with
+#' the same \code{strideLength} and \code{domainImageIsMask = TRUE}.
 #' @param physicalCoordinates boolean to determine whether indices or spatial
 #' coordinates are returned.
 #' @param cornerCoordinates boolean to determine whether indices or spatial
@@ -329,6 +272,27 @@ extractImagePatches <- function( image, patchSize, maxNumberOfPatches = 'all',
 #' @param randomSeed integer seed that allows reproducible patch extraction
 #' across runs.
 #' @param randomize boolean controlling whether we randomize indices when masking.
+#' Ignored when \code{maxNumberOfPatches = "all"}.
+#'
+#' @details
+#' When \code{maskImage} is given, candidate patches are those whose center
+#' voxel is masked and that lie entirely within the image.  These candidates
+#' are ordered with the last index varying fastest (as in ANTsPy's
+#' \code{np.where()}, unmasked \code{maxNumberOfPatches = "all"} extraction
+#' and \code{reconstructImageFromPatches()}).  Earlier versions ordered them
+#' with the first index fastest, so callers that stored masked patches
+#' (\code{randomize = FALSE}) alongside previously computed coordinates or
+#' patch indices must recompute them.  The center of a patch is its middle
+#' voxel, or the lower of the two middle voxels for an even size, as in
+#' \code{cropImageFromCenterPoint()}.  Earlier versions put it one voxel
+#' too low for odd sizes such as 5 and 9, so masked patches of those sizes
+#' change.  With \code{randomize = FALSE}, the
+#' first \code{maxNumberOfPatches} candidates in this order are returned;
+#' with \code{randomize = TRUE}, \code{maxNumberOfPatches} are sampled.
+#' \code{extractImagePatches()} and \code{extractImagePatchCoordinates()}
+#' called with the same arguments (and \code{randomSeed}) return the same
+#' number of patches in the same order, so the i-th coordinate is the corner
+#' (or center) of the i-th patch.
 #'
 #' @return a matrix of image patch spatial or index coordinates.
 #' @author Tustison NJ, Avants B
@@ -348,28 +312,19 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
   strideLength = 1, maskImage = NULL, physicalCoordinates = TRUE,
   cornerCoordinates = TRUE, randomSeed, randomize=TRUE  )
 {
+  .int_checkPatchMask( image, maskImage )
 
-  indexList = list()
+  # Indices are 1-based (R array convention, consistent with
+  # extractImagePatches() and antsTransformIndexToPhysicalPoint()),
+  # so no offset is applied.
   toPhysical <- function( inds, physical ) {
-    offsetter = rep( 1, image@dimension )
-    if ( is.list( inds ) ) {
-      ptmat = matrix( nrow = length( inds ), ncol = image@dimension )
-      for ( k in 1:length( inds ) ) {
-        ptmat[k,] = inds[[k]] + offsetter
-      }
-      if ( physical ) return( antsTransformIndexToPhysicalPoint( image, ptmat ) )
-      if ( !physical ) return( ptmat )
+    if ( is.matrix( inds ) ) {
+      ptmat = inds[ !is.na( inds[,1] ), , drop = FALSE ]
+    } else {
+      stop( "Index class unknown" )
     }
-    if ( is.array( inds ) ) {
-      ptmat = matrix( nrow = length( inds ), ncol = image@dimension )
-      for ( k in 1:nrow( inds ) ) {
-        ptmat[k,] = inds[k,] + offsetter
-      }
-      ptmat=ptmat[ !is.na( ptmat[,1] ),]
-      if ( physical ) return( antsTransformIndexToPhysicalPoint( image, ptmat ) )
-      if ( !physical ) return( ptmat )
-    }
-    stop( "Index class unknown" )
+    if ( physical ) return( antsTransformIndexToPhysicalPoint( image, ptmat ) )
+    return( ptmat )
   }
 
   if ( ! missing( randomSeed ) )
@@ -396,65 +351,18 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
     }
 
   patchList <- list()
-  midPatchIndex <- round( patchSize / 2 )
+  # offset of the patch center from the patch corner
+  midPatchOffset <- .patchCenterOffset( patchSize )
 
   numberOfExtractedPatches <- maxNumberOfPatches
 
   if( tolower( maxNumberOfPatches ) == 'all' )
     {
-    strideLengthVector <- strideLength
-    if( length( strideLength ) == 1 )
-      {
-      strideLengthVector <- rep.int( strideLength, dimensionality )
-      } else if( length( strideLength ) != dimensionality ) {
-      stop( paste0( "strideLength is not a scalar or vector of
-        length dimensionality." ) )
-      } else if( any( strideLength < 1 ) ) {
-      stop( paste0( "strideLength elements must be positive integers." ) )
-      }
-
-    numberOfExtractedPatches <- 1
-
-    indices <- list()
-    for( d in seq_len( dimensionality ) )
-      {
-      indices[[d]] <- seq.int( from = 1, to = imageSize[d] - patchSize[d] + 1,
-        by = strideLengthVector[d] )
-      numberOfExtractedPatches <-
-        numberOfExtractedPatches * length( indices[[d]] )
-      }
-    count <- 1
-    if( dimensionality == 2 )
-      {
-      for( i in indices[[1]] )
-        {
-        for( j in indices[[2]] )
-          {
-          startIndex <- c( i, j )
-          endIndex <- startIndex + patchSize - 1
-          indexList[[ count ]] = c( i, j )
-          if ( ! cornerCoordinates )
-            indexList[[ count ]] = indexList[[ count ]] + midPatchIndex
-          }
-        }
-      } else {
-      for( i in indices[[1]] )
-        {
-        for( j in indices[[2]] )
-          {
-          for( k in indices[[3]] )
-            {
-            startIndex <- c( i, j, k )
-            endIndex <- startIndex + patchSize - 1
-            indexList[[ count ]] = c( i, j, k )
-            if ( ! cornerCoordinates )
-              indexList[[ count ]] = indexList[[ count ]] + midPatchIndex
-            count <- count + 1
-            }
-          }
-        }
-      }
-      return( toPhysical( indexList, physicalCoordinates ) )
+    corners <- .patchGridCorners( imageSize, patchSize, strideLength,
+      maskArray = if( !is.null( maskImage ) ) as.array( maskImage ) )
+    if ( ! cornerCoordinates )
+      corners <- corners + rep( midPatchOffset, each = nrow( corners ) )
+    return( toPhysical( corners, physicalCoordinates ) )
     } else {
 
     randomIndices <-
@@ -466,41 +374,51 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
       maskArray[which( maskArray != 0 )] <- 1
 
       # The way we constrain patch selection using a mask is by assuming that
-      # each patch must have a masked voxel at its midPatchIndex.
+      # each patch must have a masked voxel at its center (midPatchOffset from the corner).
 
       maskIndices <- which( maskArray != 0, arr.ind = TRUE )
+      # which() lists the first index fastest; order the patches with the
+      # last index fastest instead, as ANTsPy's np.where() and as
+      # reconstructImageFromPatches() consumes them
+      maskIndices <- maskIndices[do.call( order,
+        unname( as.data.frame( maskIndices ) ) ), , drop = FALSE]
 
       shiftedMaskIndices <- maskIndices
       removeIndices <- c()
       for( d in seq_len( dimensionality ) )
         {
-        shiftedMaskIndices[, d] <- maskIndices[, d] - midPatchIndex[d]
+        # Patch corner; the patch must lie entirely within the image
+        shiftedMaskIndices[, d] <- maskIndices[, d] - midPatchOffset[d]
         removeIndices <- append( removeIndices, which( shiftedMaskIndices[, d] <= 0 ) )
-        shiftedMaskIndices[, d] <- maskIndices[, d] + midPatchIndex[d]
-        removeIndices <- append( removeIndices, which( shiftedMaskIndices[, d] > imageSize[d] ) )
+        removeIndices <- append( removeIndices,
+          which( shiftedMaskIndices[, d] + patchSize[d] - 1 > imageSize[d] ) )
         }
 
       removeIndices <- unique( removeIndices )
       if( length( removeIndices ) > 0 )
         {
-        maskIndices <- maskIndices[-removeIndices,]
+        maskIndices <- maskIndices[-removeIndices, , drop = FALSE]
         }
 
       # After pruning the mask indices, which were originally defined in terms of the
-      # midPatchIndex, we subtract the midPatchIndex so that it's now defined at the
+      # patch center, we subtract midPatchOffset so that it's now defined at the
       # corner for patch selection.
 
       for( d in seq_len( dimensionality ) )
         {
-        maskIndices[, d] <- maskIndices[, d] - midPatchIndex[d]
+        maskIndices[, d] <- maskIndices[, d] - midPatchOffset[d]
         }
 
       numberOfExtractedPatches <- min( maxNumberOfPatches, nrow( maskIndices ) )
 
       if ( randomize ) {
         randomIndices <- maskIndices[
-          sample.int( nrow( maskIndices ), numberOfExtractedPatches ),]
-        } else randomIndices <- maskIndices
+          sample.int( nrow( maskIndices ), numberOfExtractedPatches ), , drop = FALSE]
+        } else {
+        # cap at maxNumberOfPatches, as extractImagePatches() does
+        randomIndices <- maskIndices[
+          seq_len( numberOfExtractedPatches ), , drop = FALSE]
+        }
       } else {
       for( d in seq_len( dimensionality ) )
         {
@@ -512,9 +430,98 @@ extractImagePatchCoordinates <- function( image, patchSize, maxNumberOfPatches =
       if ( ! cornerCoordinates ) {
         for( d in seq_len( dimensionality ) )
           {
-          randomIndices[, d] <- randomIndices[, d] + midPatchIndex[d]
+          randomIndices[, d] <- randomIndices[, d] + midPatchOffset[d]
           }
         }
       return( toPhysical( randomIndices, physicalCoordinates ) )
     }
+}
+
+
+# Offset of the center voxel of a patch from its (1-based) corner, as in
+# cropImageFromCenterPoint(): the middle voxel for odd sizes and the lower of
+# the two middle voxels for even sizes.  (round( patchSize / 2 ) - 1, as used
+# before, rounds half to even and put e.g. the center of a 5-wide patch at
+# its 2nd voxel.)
+.patchCenterOffset <- function( patchSize )
+{
+  ( patchSize - 1 ) %/% 2
+}
+
+# Corners (1-based, one row per patch) of the patches on the strideLength
+# grid, ordered with the last index varying fastest. With maskArray, only the
+# patches whose center voxel is non-zero are kept. extractImagePatches(),
+# extractImagePatchCoordinates() and reconstructImageFromPatches() all use
+# this, so that "all" extraction and reconstruction agree on which patches
+# there are and in what order.
+.patchGridCorners <- function( imageSize, patchSize, strideLength,
+  maskArray = NULL )
+{
+  dimensionality <- length( imageSize )
+  if( length( strideLength ) == 1 )
+    {
+    strideLength <- rep.int( strideLength, dimensionality )
+    } else if( length( strideLength ) != dimensionality ) {
+    stop( "strideLength is not a scalar or vector of length dimensionality." )
+    }
+  # a fractional stride gives fractional corners, which extraction truncates
+  # per axis but reconstruction would truncate in the linear index
+  if( !is.numeric( strideLength ) || anyNA( strideLength ) ||
+    any( strideLength < 1 ) || any( strideLength != round( strideLength ) ) )
+    {
+    stop( "strideLength elements must be positive integers." )
+    }
+  indices <- lapply( seq_len( dimensionality ), function( d )
+    seq.int( from = 1, to = imageSize[d] - patchSize[d] + 1,
+      by = strideLength[d] ) )
+  # expand.grid() varies its first argument fastest
+  corners <- as.matrix( expand.grid( rev( indices ) ) )[, dimensionality:1,
+    drop = FALSE]
+  dimnames( corners ) <- NULL
+  if( !is.null( maskArray ) )
+    {
+    if( !identical( as.integer( dim( maskArray ) ), as.integer( imageSize ) ) )
+      {
+      stop( "The mask and the image must have the same dimensions." )
+      }
+    midPatchOffset <- .patchCenterOffset( patchSize )
+    centres <- corners + rep( midPatchOffset, each = nrow( corners ) )
+    # an NA mask voxel is not masked, as in the count-limited extraction
+    # (which() drops it); a logical NA index would add a row of NAs
+    centreValues <- maskArray[centres]
+    corners <- corners[!is.na( centreValues ) & centreValues != 0, ,
+      drop = FALSE]
+    }
+  corners
+}
+
+
+# The mask of extractImagePatches() and extractImagePatchCoordinates() is
+# read voxel for voxel, so it must have the image's size and, if it is an
+# image, lie on the image's grid. Checked for every number of patches: only
+# "all" checked the size, and a mask translated by a voxel sampled the
+# neighbouring voxel. An array of the image's size is read in its voxel
+# space.
+.int_checkPatchMask <- function( image, maskImage )
+{
+  if( is.null( maskImage ) )
+    {
+    return( invisible( NULL ) )
+    }
+  if( !identical( as.integer( dim( maskImage ) ), as.integer( dim( image ) ) ) )
+    {
+    stop( "maskImage has dimensions ", paste( dim( maskImage ), collapse = " x " ),
+      " but image has ", paste( dim( image ), collapse = " x " ),
+      "; the mask and the image must have the same dimensions.",
+      call. = FALSE )
+    }
+  if( is.antsImage( maskImage ) && is.antsImage( image ) &&
+    !.int_onGrid( image, maskImage ) )
+    {
+    stop( "maskImage is not on the image's grid: its spacing, origin and ",
+      "direction must match the image's. Resample it first, e.g. with ",
+      "resampleImageToTarget( maskImage, image, \"nearestNeighbor\" ).",
+      call. = FALSE )
+    }
+  invisible( NULL )
 }

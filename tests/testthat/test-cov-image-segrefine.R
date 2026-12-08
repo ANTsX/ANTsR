@@ -152,3 +152,28 @@ test_that("segmentationRefinement input checking", {
     "useEntireLabeledRegion"
   )
 })
+
+test_that("segmentationRefinement works on images with a nonzero origin", {
+  skip_if_new_xgboost()
+  d1 <- make_refine_data(1)
+  d2 <- make_refine_data(2)
+  # the internal mask had a default header and was rejected as off the grid
+  for (im in c(list(d1$truth, d1$seg, d2$truth, d2$seg), d1$feats, d2$feats)) {
+    antsSetOrigin(im, c(10, 0))
+  }
+  m <- suppressWarnings(suppressMessages(segmentationRefinement.train(
+    featureImages = list(d1$feats, d2$feats),
+    truthLabelImages = list(d1$truth, d2$truth),
+    segmentationImages = list(d1$seg, d2$seg),
+    featureImageNames = c("int", "smooth"),
+    labelSet = c(1, 2),
+    maximumNumberOfSamplesOrProportionPerClass = 0.5,
+    dilationRadius = 1, neighborhoodRadius = 1
+  )))
+  p <- suppressWarnings(suppressMessages(segmentationRefinement.predict(
+    d1$seg, m$LabelSet, m$LabelModels, d1$feats, m$FeatureImageNames,
+    dilationRadius = 1, neighborhoodRadius = 1
+  )))
+  expect_equal(antsGetOrigin(p$RefinedSegmentationImage), c(10, 0))
+  expect_equal(dim(p$RefinedSegmentationImage), c(16L, 16L))
+})

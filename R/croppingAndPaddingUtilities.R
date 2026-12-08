@@ -108,7 +108,21 @@ padOrCropImageToSize <- function( image, size )
   if( any( delta < 0 ) )
     {
     padSize <- ceiling( 0.5 * abs( min( delta ) ) )
-    image <- iMath( image, "PadImage", padSize )
+    padded <- iMath( image, "PadImage", padSize )
+    # iMath pads in float, which rounds values above 2^24 (unsigned 16777217
+    # became 16777216): for double and unsigned int images keep the padded
+    # geometry and put the exact values in its middle
+    if( identical( .int_floatingPixelType( image ), "double" ) &&
+      image@components == 1 )
+      {
+      values <- array( 0, dim = dim( padded ) )
+      index <- lapply( imageSize, function( n ) padSize + seq_len( n ) )
+      values <- do.call( `[<-`, c( list( values ), index,
+        list( value = as.array( image ) ) ) )
+      padded <- antsImageClone( as.antsImage( values,
+        reference = antsImageClone( padded, "double" ) ), image@pixeltype )
+      }
+    image <- padded
     }
   croppedImage <- cropImageCenter( image, size )
   return( croppedImage )
@@ -132,41 +146,26 @@ padOrCropImageToSize <- function( image, size )
 #' @export
 cropImageFromCenterPoint <- function( image, centerPoint, patchSize )
 {
+  # the centre is honoured even outside the image; the part of the patch
+  # outside the image is zero
   index <- round( antsTransformPhysicalPointToIndex( image, centerPoint ) )
 
-  imageShape <- dim( image )
+  # first (1-based) index of a patch centered on index; for even sizes the
+  # point is the lower of the two central voxels, as in ANTsPy
+  indexOffset <- as.numeric( index ) - ( patchSize - 1 ) %/% 2
 
-  for( k in seq_along( imageShape ) )
-    {
-    if( index[k] < 1 )
-      {
-      index[k] <- 1
-      }
-    if( index[k] > imageShape[k] )
-      {
-      index[k] <- imageShape[k]
-      }
-    }
+  # physical location of that index (may lie outside the image, in which
+  # case the out-of-image part of the patch is zero)
+  spacing <- antsGetSpacing( image )
+  direction <- antsGetDirection( image )
+  patchOrigin <- antsGetOrigin( image ) +
+    as.numeric( direction %*% ( ( indexOffset - 1 ) * spacing ) )
 
-  indexOffset <- index
-  for( k in seq_along( patchSize ) )
-    {
-    indexOffset[k] <- indexOffset[k] - round( 0.5 * patchSize[k] )
-    }
-
-  domainLow <- numeric( length(imageShape) )
-  domainHigh <- numeric( length(imageShape) )
-
-  for( k in seq_along(imageShape) )
-    {
-    domainLow[k] <- max(1, indexOffset[k] - 1)
-    domainHigh[k] <- min(imageShape[k], indexOffset[k] + 1)
-    }
-
-  domain <- cropIndices( image, domainLow, domainHigh )
-
-  patchImage <- makeImage( patchSize, 0 )
-  patchImage <- antsCopyImageInfo( domain, patchImage )
+  # the patch is resampled into the target's pixel type: float, or double
+  # for double and unsigned int images, whose values float would round
+  patchImage <- makeImage( patchSize, 0, spacing = spacing,
+    origin = patchOrigin, direction = direction,
+    pixeltype = .int_floatingPixelType( image ) )
 
   return( resampleImageToTarget( image, patchImage ) )
 }

@@ -97,12 +97,9 @@ imageDomainToSpatialMatrix <- function(image, mask) {
       physical.coordinates = TRUE,
       boundary.condition = "mean", spatial.info = TRUE, get.gradient = FALSE
     )
-    n <- n$indices
-    for (i in 1:nrow(n))
-    {
-      n[i, ] <- as.numeric(antsTransformIndexToPhysicalPoint(image, n[i, ]))
-    }
-    return(n)
+    # with physical.coordinates = TRUE the indices are already physical
+    # points; transforming them again gave e.g. (19, 8) for a voxel at (7, -2)
+    return(n$indices)
   }
   # above approach is slower but does not return physical space
   outmat <- matrix(nrow = sum(mask), ncol = mydim)
