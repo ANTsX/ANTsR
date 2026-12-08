@@ -39,6 +39,14 @@ RPV image to estimate cluster level statistics is to offset the natural
 probability of obtaining significant clusters solely by chance in very
 smooth regions at low thresholds.
 
+With fewer images than dimensions (e.g. a single 2D or 3D
+image), the local gradient covariance at each voxel is rank-deficient, so
+the resels per voxel are estimated from the gradient covariance pooled
+over the mask: the FWHM is a global estimate and the RPV image is
+constant over the mask. With \code{scaleResid = TRUE} (the default) a
+single image is first standardized within the mask, since smoothness is
+defined for a unit-variance field.
+
 It is possible to use a single statistical field image to estimate the FWHM.
 However, it's recommended that FWHM estimates are obtained from the scaled
 residuals of statistical models (Stefan J.K et al., 1999). Therefore, this

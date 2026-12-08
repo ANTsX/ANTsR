@@ -23,6 +23,14 @@
 #' probability of obtaining significant clusters solely by chance in very
 #' smooth regions at low thresholds.
 #'
+#' With fewer images than dimensions (e.g. a single 2D or 3D
+#' image), the local gradient covariance at each voxel is rank-deficient, so
+#' the resels per voxel are estimated from the gradient covariance pooled
+#' over the mask: the FWHM is a global estimate and the RPV image is
+#' constant over the mask. With \code{scaleResid = TRUE} (the default) a
+#' single image is first standardized within the mask, since smoothness is
+#' defined for a unit-variance field.
+#'
 #' It is possible to use a single statistical field image to estimate the FWHM.
 #' However, it's recommended that FWHM estimates are obtained from the scaled
 #' residuals of statistical models (Stefan J.K et al., 1999). Therefore, this
@@ -62,7 +70,7 @@ estSmooth <- function(x, mask, rdf, scaleResid = TRUE, sample = NULL, verbose = 
     stop("Must specify mask.")
   }
   D <- mask@dimension
-  if (any(is.na(x))) {
+  if (anyNA(if (is.antsImage(x)) as.array(x) else x)) {
     x[is.na(x)] <- 0
   }
   # create iterators---------------------------------------------------------
@@ -126,23 +134,29 @@ estSmooth <- function(x, mask, rdf, scaleResid = TRUE, sample = NULL, verbose = 
   if (verbose) {
     progress <- txtProgressBar(min = 0, max = n, style = 3)
   }
+  # work on plain arrays: range indexing of antsImage objects is not reliable
+  if (inherits(x, "antsImage")) {
+    xar <- as.array(x)
+    if (isTRUE(as.logical(scaleResid))) {
+      # smoothness is defined for a unit-variance field: standardize the
+      # image within the mask (otherwise the FWHM scales with intensity)
+      inm <- as.array(mask) > 0
+      s <- sd(xar[inm])
+      if (is.finite(s) && s > 0) {
+        xar <- (xar - mean(xar[inm])) / s
+      }
+    }
+  }
   for (i in 1:n) {
     if (inherits(x, "matrix")) {
-      if (D == 1) {
-        d1[dimx1] <- makeImage(mask, x[i, ] / mrss)[dimx]
-      } else if (D == 2) {
-        d1[dimx1, dimy1] <- makeImage(mask, x[i, ] / mrss)[dimx, dimy]
-      } else if (D == 3) {
-        d1[dimx1, dimy1, dimz1] <- makeImage(mask, x[i, ] / mrss)[dimx, dimy, dimz]
-      }
-    } else {
-      if (D == 1) {
-        d1[dimx1] <- x[dimx]
-      } else if (D == 2) {
-        d1[dimx1, dimy1] <- x[dimx, dimy]
-      } else if (D == 3) {
-        d1[dimx1, dimy1, dimz1] <- x[dimx, dimy, dimz]
-      }
+      xar <- as.array(makeImage(mask, x[i, ] / mrss))
+    }
+    if (D == 1) {
+      d1[dimx1] <- xar[dimx]
+    } else if (D == 2) {
+      d1[dimx1, dimy1] <- xar[dimx, dimy]
+    } else if (D == 3) {
+      d1[dimx1, dimy1, dimz1] <- xar[dimx, dimy, dimz]
     }
     if (D == 1) {
       dx <- (d1[dimx1] - d1[dimx]) * m3
@@ -188,7 +202,8 @@ estSmooth <- function(x, mask, rdf, scaleResid = TRUE, sample = NULL, verbose = 
     xyz <- Vxx * m3
   } else if (D == 2) {
     xyz <- cbind(matrix(Vxx * m3, ncol = 1), matrix(Vyy * m3, ncol = 1))
-    rpv <- (Vxx * Vyy) + (Vxy * 2) # this needs to be checked
+    # determinant of the 2x2 gradient covariance matrix, as in the 3D case
+    rpv <- (Vxx * Vyy) - (Vxy * Vxy)
   } else if (D == 3) {
     xyz <- cbind(Vxx * m3, Vyy * m3, Vzz * m3)
     rpv <- (Vxx * Vyy * Vzz) +
@@ -197,10 +212,32 @@ estSmooth <- function(x, mask, rdf, scaleResid = TRUE, sample = NULL, verbose = 
       (Vxy * Vxy * Vzz) -
       (Vxz * Vxz * Vyy)
   }
+  if (D > 1 && n < D) {
+    # with fewer images than dimensions each voxel's gradient covariance has
+    # rank n < D, so its determinant is 0 (an all-zero RPV image and an
+    # infinite FWHM). Pool the covariance over the mask instead: a global
+    # estimate, so the RPV image is that constant over the mask.
+    pooled <- function(V) sum(V * m3) / sum(m3)
+    if (D == 2) {
+      rpvg <- pooled(Vxx) * pooled(Vyy) - pooled(Vxy)^2
+    } else {
+      rpvg <- pooled(Vxx) * pooled(Vyy) * pooled(Vzz) +
+        2 * pooled(Vxy) * pooled(Vyz) * pooled(Vxz) -
+        pooled(Vyz)^2 * pooled(Vxx) -
+        pooled(Vxy)^2 * pooled(Vzz) -
+        pooled(Vxz)^2 * pooled(Vyy)
+    }
+    rpv <- rpvg * m3
+  }
   # make RPV Image-------------------------------------------------------------
   rpv[rpv < 0] <- 0
   rpv <- sqrt(rpv / (4 * log(2))^D)
-  RPVImg <- as.antsImage(rpv * maskar)
+  # on the mask's grid (origin, spacing and direction), as a floating-point
+  # image whatever the mask's pixel type, so it lines up with images on it
+  RPVImg <- as.antsImage(rpv * maskar,
+    pixeltype = "float", spacing = antsGetSpacing(mask),
+    origin = antsGetOrigin(mask), direction = antsGetDirection(mask)
+  )
   # estimate fwhm--------------------------------------------------------------
   xyz <- sqrt((xyz) / (4 * log(2)))
   nvox <- sum(m3)
