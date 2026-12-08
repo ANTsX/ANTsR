@@ -29,7 +29,7 @@ transformed.}
 filenames (e.g. the \code{fwdtransforms} of \code{\link{antsRegistration}}),
 a single transform object, or a list mixing filenames and objects.
 Objects can be \code{antsImage} displacement fields or
-\code{\link{antsrTransform}}s; they are written to temporary files,
+\code{\link[=antsrTransform-class]{antsrTransform}}s; they are written to temporary files,
 which are removed afterwards.  A linear \code{antsrTransform} is written
 as a \code{.mat} file, so it can be inverted with \code{whichtoinvert};
 composite, displacement-field and other non-linear transforms are written
