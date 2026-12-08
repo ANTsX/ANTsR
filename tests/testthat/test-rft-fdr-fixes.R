@@ -304,3 +304,22 @@ test_that("RFT cutoffs do not overshoot the requested alpha", {
     expect_gt(a(u - 1e-6), .05 - 1e-4) # and is (nearly) the lowest such u
   }
 })
+
+test_that("RFT cutoff search ends when every height passes", {
+  m <- array(0, c(20, 20))
+  g <- expand.grid(1:20, 1:20)
+  r <- sqrt((g[, 1] - 10.5)^2 + (g[, 2] - 10.5)^2)
+  m[r > 5 & r < 8] <- 1 # a ring: Euler characteristic 0
+  res <- resels(as.antsImage(m), c(500, 500))
+  hs <- seq(-20, 10, by = .25)
+  expect_lt(max(sapply(hs, function(h) {
+    rftPval(2, 1, 0, h, 1, res, c(1, 20), "T")$Pcor
+  })), .05)
+  set.seed(5)
+  x <- as.antsImage(array(rnorm(400), c(20, 20)) * m)
+  expect_warning(
+    u <- statFieldThresh(x, .05, 1, 1, c(500, 500), res, c(1, 20), "T", "pRFT"),
+    "every height"
+  )
+  expect_equal(u, min(as.array(x)))
+})

@@ -62,7 +62,10 @@
   any other mask) and is floating point even for an integer mask.
 * FIX: `statFieldThresh(threshType = "pRFT" / "cRFT")` returns the lowest
   height whose corrected p-value is at most `pval`; stepping down by 0.01
-  returned one step too low (e.g. a corrected p of 0.0512 for 0.05).
+  returned one step too low (e.g. a corrected p of 0.0512 for 0.05). The
+  search stops at the smallest finite value of `x`: when every height down
+  to it passes (the corrected p-value never reaches `pval`), it returns
+  that value with a warning instead of looping forever.
 
 # ANTsR 0.7.0
 

@@ -106,26 +106,42 @@ statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
       rftPval(D = D, c = 1, k = kk, u = u, n = n, resels = resels, df = df,
         fieldType = fieldType)$Pcor
     }
-    # start from the largest finite value: an Inf voxel would never step down
+    # candidate heights lie between the smallest and largest finite values
+    # of x (an Inf voxel would never step down, and no height below the
+    # smallest value thresholds anything more)
     xfin <- as.array(x)
-    hi <- max(xfin[is.finite(xfin)])
+    xfin <- xfin[is.finite(xfin)]
+    hi <- max(xfin)
+    lower <- min(xfin)
     if (alphaAt(hi) > pval) {
       stop("No voxels survive threshold given the parameters")
     }
-    # walk down in steps of .01 to the first height whose corrected p-value
-    # reaches pval, then bisect that step: u is the lowest height found with
-    # a corrected p-value of at most pval (stepping alone overshot it)
-    lo <- hi - .01
-    while (isTRUE(alphaAt(lo) <= pval)) {
+    # walk down (in steps of .01, or 1/1000 of the range if that is larger)
+    # to the first height whose corrected p-value exceeds pval, never below
+    # the smallest value, then bisect that step: u is the lowest height found
+    # with a corrected p-value of at most pval (stepping alone overshot it)
+    step <- max(.01, (hi - lower) / 1000)
+    repeat {
+      lo <- max(hi - step, lower)
+      if (lo >= hi || !isTRUE(alphaAt(lo) <= pval)) break
       hi <- lo
-      lo <- lo - .01
     }
-    for (i in seq_len(60)) {
-      mid <- (lo + hi) / 2
-      if (mid <= lo || mid >= hi) break
-      if (isTRUE(alphaAt(mid) <= pval)) hi <- mid else lo <- mid
+    if (hi <= lower) {
+      # every height down to the smallest value passes, e.g. when the search
+      # region is so small that the corrected p-value never reaches pval
+      warning(
+        "The corrected p-value is at most pval at every height down to the ",
+        "smallest value of x; returning that value as the threshold"
+      )
+      u <- lower
+    } else {
+      for (i in seq_len(60)) {
+        mid <- (lo + hi) / 2
+        if (mid <= lo || mid >= hi) break
+        if (isTRUE(alphaAt(mid) <= pval)) hi <- mid else lo <- mid
+      }
+      u <- hi
     }
-    u <- hi
 
     # FDR based thresholding ------------------------------------------------------------------------------------------
   } else if (threshType == "cFDR" | threshType == "pFDR") {
