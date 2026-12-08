@@ -31,7 +31,9 @@ getCentroids <- function(img, clustparam = 0) {
     mypoints <- antsImageClone(img)
   }
   mypoints <- data.frame(labelStats(mypoints, mypoints))
-  mypoints <- mypoints[-1, ] # remove 0 label
+  # remove the background (0) label, if any: a label image without
+  # background has no 0 row, so dropping the first row would drop a label
+  mypoints <- mypoints[mypoints$LabelValue != 0, , drop = FALSE]
   x <- mypoints$x
   y <- mypoints$y
   if (imagedim == 3) z <- mypoints$z else z <- rep(0, nrow(mypoints))
