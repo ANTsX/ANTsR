@@ -199,3 +199,71 @@ test_that("estSmooth gives a finite, scale-free FWHM for a single image", {
     expect_equal(length(unique(round(v[v > 0], 10))), 1)
   }
 })
+
+test_that("peak Pfdr is located per cluster, not matched by height", {
+  res <- resels(makeImage(c(12, 12, 12), 1), c(1, 1, 1))
+  a <- array(0, c(12, 12, 12))
+  a[3, 3, 3] <- 6
+  a[4, 4, 4] <- 4.5 # diagonal neighbour of the 6 peak: not a peak
+  a[9, 9, 9] <- 4.5
+  r <- rftResults(as.antsImage(a), res, c(1, 1, 1), c(1, 20), "T",
+    threshType = 4
+  )
+  # two peaks, two clusters (diagonal contact joins, as for peaks)
+  expect_equal(nrow(r$PeakStats), 2)
+  expect_equal(unname(r$ClusterStats[, "Voxels"]), c(2, 1))
+  expect_equal(unname(r$PeakStats[, "MaxStat"]), c(6, 4.5))
+  expect_false(anyNA(r$PeakStats[, "Pfdr"]))
+})
+
+test_that("cFDR with a nonuniform RPV image: no voxel cutoff, grid check", {
+  res <- resels(makeImage(c(12, 12, 12), 1), c(1, 1, 1))
+  a <- array(0, c(12, 12, 12))
+  a[2:6, 2:6, 2:6] <- 4 # 125 voxels, few resels
+  a[10, 10, 9:10] <- 4 # 2 voxels, many resels
+  x <- as.antsImage(a)
+  rpv <- array(1e-4, c(12, 12, 12))
+  rpv[9:11, 9:11, 8:11] <- 50
+  R <- as.antsImage(rpv)
+  u <- statFieldThresh(x, .05, 1, 1, c(1, 1, 1), res, c(1, 20), "T", "cFDR",
+    RPVImg = R
+  )
+  expect_null(attr(u, "k", exact = TRUE))
+  expect_true(is.finite(attr(u, "extentResels")))
+  r <- rftResults(x, res, c(1, 1, 1), c(1, 20), "T",
+    RPVImg = R, threshType = "cFDR"
+  )
+  expect_equal(unname(r$ClusterStats[, "Voxels"]), 2)
+  # without an RPV image the voxel cutoff is still given
+  u0 <- statFieldThresh(x, .05, 1, 1, c(1, 1, 1), res, c(1, 20), "T", "cFDR")
+  expect_equal(attr(u0, "k"), 2) # both pass: 2 voxels = 2 resels
+  # an RPV image off the grid of x is refused
+  Rs <- antsImageClone(R)
+  antsSetOrigin(Rs, c(1, 0, 0))
+  expect_error(
+    rftResults(x, res, c(1, 1, 1), c(1, 20), "T",
+      RPVImg = Rs, threshType = "cFDR"
+    ),
+    "same grid"
+  )
+})
+
+test_that("non-finite voxels stay out of clusters at any cutoff", {
+  set.seed(3)
+  res <- resels(makeImage(c(12, 12, 12), 1), c(1, 1, 1))
+  a <- array(rnorm(1728), c(12, 12, 12))
+  a[3, 3, 3] <- Inf
+  a[5, 5, 5] <- NaN
+  r <- rftResults(as.antsImage(a), res, c(1, 1, 1), c(1, 20), "T",
+    threshType = -8
+  )
+  # one full-field cluster of the finite voxels, with a centroid
+  expect_equal(unname(r$ClusterStats[, "Voxels"]), 1726)
+  expect_true(all(is.finite(r$ClusterStats[, c("xc", "yc", "zc")])))
+  expect_equal(unname(r$PeakStats[, "MaxStat"]), round(max(a[is.finite(a)]), 4))
+})
+
+test_that("getCentroids keeps every label when there is no background", {
+  img <- as.antsImage(array(rep(1:2, each = 8), c(4, 4)))
+  expect_equal(nrow(getCentroids(img)), 2)
+})

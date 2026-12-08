@@ -57,9 +57,13 @@
 #' uncorrected
 #'  p-value along with the FDR and FWE corrected p-values for each cluster.
 #' Peak-level statistics are described by the maximum statistical value in each
-#' cluster and the comparable Z statistic. The peak-level FDR values are
-#' Benjamini-Hochberg adjusted over one maximum per reported cluster, unlike
-#' SPM's peak table, which can list several local maxima within a cluster. The ClusterStats table also contains
+#' cluster and the comparable Z statistic. Clusters are connected components
+#' of the finite voxels at or above the threshold with full connectivity (8
+#' neighbours in 2D, 26 in 3D). The peak-level FDR value of a cluster is that
+#' of its highest local maximum, Benjamini-Hochberg adjusted over all local
+#' maxima above the reference height (the primary height for \code{"pFDR"},
+#' otherwise the threshold); the table lists one peak per cluster, unlike
+#' SPM's, which can list several. The ClusterStats table also contains
 #' coordinates for each cluster and the number of voxels therein. By default
 #' \code{threshType = "pRFT"} and pval=.05. Alternatively, the user may use a
 #' specific numeric value for threshTypeolding the statistical field.
@@ -168,9 +172,12 @@ rftResults <- function(x, resels, fwhm, df, fieldType,
     ))
   }
   kvox <- k # minimum cluster size requested, in voxels
-  # cluster FDR keeps the primary height and returns an extent threshold
-  if (!is.null(attr(u, "k"))) {
-    k <- max(k, attr(u, "k"))
+  # cluster FDR keeps the primary height and returns an extent threshold:
+  # in voxels (attr "k") only when resels are proportional to voxels, and
+  # always in resels (attr "extentResels")
+  kres <- attr(u, "extentResels")
+  if (!is.null(attr(u, "k", exact = TRUE))) {
+    k <- max(k, attr(u, "k", exact = TRUE))
   }
   u <- as.numeric(u)
   D <- x@dimension
@@ -211,6 +218,7 @@ rftResults <- function(x, resels, fwhm, df, fieldType,
   }
   cnames <- paste("Cluster", seq_len(nclus), sep = "") # create name for each cluster
   k <- k * vox2res # convert voxel number to resels
+  if (!is.null(kres)) k <- max(k, kres)
 
 
   # create table for cluster-level statistics---------------
@@ -220,7 +228,8 @@ rftResults <- function(x, resels, fwhm, df, fieldType,
     "Pfwe", "Pfdr", "P",
     "Voxels", "xc", "yc", "zc"
   )
-  # getCentroids() always returns x, y, z, t columns (z = 0 for 2D images)
+  # getCentroids() always returns x, y, z, t columns (z = 0 for 2D images),
+  # one row per nonzero label in label order
   ClusterStats[, 5:7] <- getCentroids(clust)[seq_len(nclus), 1:3, drop = FALSE]
   # get locations of clusters
 
@@ -242,7 +251,8 @@ rftResults <- function(x, resels, fwhm, df, fieldType,
   ClusterStats[, 2] <- allcl$q[keep] # FDR (cluster), over all clusters at u
 
   # Peak-Level-----------------------------------------------------
-  xarr <- as.array(.int_finiteField(x))
+  # (clusters hold finite voxels only)
+  xarr <- as.array(x)
   PeakStats[, 4] <- vapply(labs, function(tmp) max(xarr[narr == tmp]),
     numeric(1)
   ) # max value for each cluster
@@ -260,10 +270,17 @@ rftResults <- function(x, resels, fwhm, df, fieldType,
   } else {
     u
   }
-  pk <- .int_peakFDR(as.array(x), href,
+  pk <- .int_peakFDR(xarr, href,
     D = D, n = n, resels = resels, df = df, fieldType = fieldType
   )
-  PeakStats[, 2] <- pk$q[match(PeakStats[, 4], pk$values)]
+  # each cluster's own highest local maximum, located by voxel rather than
+  # matched by height (another peak may share the height); clusters and
+  # peaks use the same full connectivity, so every cluster has one
+  pkclus <- narr[pk$index]
+  PeakStats[, 2] <- vapply(labs, function(tmp) {
+    i <- which(pkclus == tmp)
+    if (length(i)) pk$q[i[which.max(pk$values[i])]] else NA_real_
+  }, numeric(1))
   # uncorrected p-value (peak), from the upper tail so that strong peaks
   # keep their precision; df[2] for chi-square as in euler()
   PeakStats[, 3] <- sapply(PeakStats[, 4], function(tmp) {

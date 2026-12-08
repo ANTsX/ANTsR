@@ -25,19 +25,26 @@
   below the primary height. A flat plateau of equal values counts as one
   peak, and non-finite voxels (`NA`, `NaN`, `Inf`, `-Inf`) are never peaks.
   `"cFDR"` keeps the primary height and applies BH to the clusters' extent
-  p-values, returning the FDR extent threshold (in voxels) in
-  `attr(u, "k")`; new `RPVImg` measures extents from a resels-per-voxel
-  image. Both used variables that were never set and evaluated every voxel
+  p-values, returning the FDR extent threshold in resels in
+  `attr(u, "extentResels")` and, without an RPV image, in voxels in
+  `attr(u, "k")`; new `RPVImg` (checked to be on the grid of `x`) measures
+  extents from a resels-per-voxel image, where no voxel count separates
+  passing from failing clusters, so `attr(u, "k")` is then not set. Both used variables that were never set and evaluated every voxel
   at the image maximum. The primary height of a chi-square field uses
   `df[2]`, as in `euler()`.
+* FIX: `getCentroids()` keeps every label of an image without background
+  (it dropped the first label, assuming it was 0).
 * FIX: `rftResults()` reports the FDR values the threshold used: peak
   `Pfdr` comes from all local maxima above the reference height (the
   primary height for `"pFDR"`), and cluster `Pfdr` from all clusters at the
   height before small clusters are dropped, with the same extent model
   (including `RPVImg`) as `"cFDR"`, which now reports exactly the clusters
   that passed. A peak that passed at 5% was reported with `Pfdr = 1`.
-  Non-finite voxels are never part of a cluster or a peak (`Inf` was
-  reported as a peak). Table rows line up with the cluster centroids, no
+  Non-finite voxels are never part of a cluster or a peak, at any
+  threshold (`Inf` was reported as a peak). Clusters now use full
+  connectivity (26 neighbours in 3D), as local maxima do, and each
+  cluster's peak `Pfdr` is that of its own highest local maximum, located
+  by voxel (matching by height gave a non-peak voxel another peak's value). Table rows line up with the cluster centroids, no
   surviving clusters gives a warning and an empty result, and the peak `Z`
   is computed from the upper tail, so strong peaks stay finite.
 * FIX: `euler()` uses the Gaussian `rho_0 = 1 - pnorm(u)` for Z fields (it

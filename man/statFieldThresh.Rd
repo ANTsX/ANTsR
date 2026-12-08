@@ -62,7 +62,13 @@ with the global \code{fwhm}}
 \value{
 Outputs a statistical value to be used for threshold a SPM.
 For \code{"cFDR"} this is the primary height, with the FDR cluster-extent
-threshold (in voxels, at least \code{nvox}) in \code{attr(u, "k")}.
+threshold in resels in \code{attr(u, "extentResels")}: exactly the clusters of
+at least that many resels pass.  Without \code{RPVImg} resels are
+proportional to voxels, and the same threshold in voxels (at least
+\code{nvox}) is also given in \code{attr(u, "k")}.  With \code{RPVImg} no
+voxel count separates passing from failing clusters, so \code{attr(u, "k")}
+is not set; use \code{\link{rftResults}} for the passing clusters.
+\code{RPVImg} must be on the grid of \code{x}.
 }
 \description{
 Produces a threshold value based on cluster or voxel level statistics
@@ -87,7 +93,9 @@ treated as absent, like voxels outside the image: they are never peaks and
 never prevent a finite neighbour from being one.
 "cFDR" keeps the primary height and applies Benjamini-Hochberg to the
 uncorrected cluster-extent p-values of the clusters at that height; the
-smallest passing extent (in voxels) is returned as \code{attr(u, "k")}.
+smallest passing extent is returned (see Value).  Clusters are the
+connected components of finite voxels at or above the height, with the
+same full connectivity as the local maxima.
 
 It is important that the user recognize that when statistical analyses are computed
 using RFT that the threshold level plays a role in predicting the p-value. This is

@@ -31,7 +31,13 @@
 #' with the global \code{fwhm}
 #' @return Outputs a statistical value to be used for threshold a SPM.
 #' For \code{"cFDR"} this is the primary height, with the FDR cluster-extent
-#' threshold (in voxels, at least \code{nvox}) in \code{attr(u, "k")}.
+#' threshold in resels in \code{attr(u, "extentResels")}: exactly the clusters of
+#' at least that many resels pass.  Without \code{RPVImg} resels are
+#' proportional to voxels, and the same threshold in voxels (at least
+#' \code{nvox}) is also given in \code{attr(u, "k")}.  With \code{RPVImg} no
+#' voxel count separates passing from failing clusters, so \code{attr(u, "k")}
+#' is not set; use \code{\link{rftResults}} for the passing clusters.
+#' \code{RPVImg} must be on the grid of \code{x}.
 #' @details
 #'
 #' A statistical threshold level is determined using the estimated p-value \code{pval}
@@ -53,7 +59,9 @@
 #' never prevent a finite neighbour from being one.
 #' "cFDR" keeps the primary height and applies Benjamini-Hochberg to the
 #' uncorrected cluster-extent p-values of the clusters at that height; the
-#' smallest passing extent (in voxels) is returned as \code{attr(u, "k")}.
+#' smallest passing extent is returned (see Value).  Clusters are the
+#' connected components of finite voxels at or above the height, with the
+#' same full connectivity as the local maxima.
 #'
 #' It is important that the user recognize that when statistical analyses are computed
 #' using RFT that the threshold level plays a role in predicting the p-value. This is
@@ -93,7 +101,9 @@ statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
   k <- nvox * vox2res
   # RFT based thresholding ------------------------------------------------------------------------------------------
   if (threshType == "cRFT" | threshType == "pRFT") {
-    u <- max(x)
+    # start from the largest finite value: an Inf voxel would never step down
+    xfin <- as.array(x)
+    u <- max(xfin[is.finite(xfin)])
     if (threshType == "cRFT") {
       alpha <- rftPval(D = D, c = 1, k = k, u = u, n = n, resels = resels, df = df, fieldType = fieldType)$Pcor
     } else if (threshType == "pRFT") {
@@ -138,8 +148,8 @@ statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
     } else {
       # cluster FDR (spm_uc_clusterFDR): clusters at the fixed primary
       # height, BH on their uncorrected extent p-values P(extent >= k | stat).
-      # The height stays at the primary threshold; the smallest passing
-      # extent (in voxels) is returned as attr(u, "k").  rftResults() reports
+      # The height stays at the primary threshold; the passing extent
+      # threshold is returned as attributes (see Value).  rftResults() reports
       # the same clusters and adjusted values (.int_clusterFDR).
       cl <- .int_clusterFDR(x, stat,
         D = D, n = n, resels = resels, df = df, fieldType = fieldType,
@@ -153,24 +163,17 @@ statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
         stop("No voxels survive FDR threshold given the parameters")
       }
       u <- stat
-      attr(u, "k") <- max(min(cl$voxels[passing]), nvox)
+      # BH passes every cluster whose extent p-value is at most the cutoff,
+      # and that p-value falls with the extent in resels, so the passing set
+      # is exactly the clusters of at least extentResels resels
+      attr(u, "extentResels") <- min(cl$K[passing])
+      if (is.null(RPVImg)) {
+        # resels are proportional to voxels: the same set as a voxel cutoff
+        attr(u, "k") <- max(min(cl$voxels[passing]), nvox)
+      }
     }
   }
   u
-}
-
-# x with its non-finite voxels (NA, NaN, Inf, -Inf) set below every finite
-# value, so that thresholding and labelling treat them as absent: a voxel
-# the peak search ignores can then never form or join a reported cluster.
-.int_finiteField <- function(x) {
-  arr <- as.array(x)
-  bad <- !is.finite(arr)
-  if (!any(bad)) {
-    return(x)
-  }
-  fin <- arr[!bad]
-  arr[bad] <- if (length(fin)) min(fin) - 1 - abs(min(fin)) else -1
-  as.antsImage(arr, reference = x)
 }
 
 # Peak FDR q-values (BH-adjusted conditional peak p-values
@@ -179,9 +182,12 @@ statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
 # so the two always agree.
 .int_peakFDR <- function(xarr, h, D, n, resels, df, fieldType,
                          verbose = FALSE) {
-  values <- sort(.int_localMaxima(xarr, h), decreasing = TRUE)
+  lm <- .int_localMaxima(xarr, h, index = TRUE)
+  ord <- order(lm$values, decreasing = TRUE)
+  values <- lm$values[ord]
+  index <- lm$index[ord]
   if (length(values) == 0) {
-    return(list(values = numeric(0), q = numeric(0)))
+    return(list(values = numeric(0), index = integer(0), q = numeric(0)))
   }
   Eh <- rftPval(D = D, c = 1, k = 0, u = h, n = n, resels = resels,
     df = df, fieldType = fieldType)$Ec
@@ -195,7 +201,7 @@ statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
     if (isTRUE(verbose)) setTxtProgressBar(progress, i)
   }
   if (isTRUE(verbose)) close(progress)
-  list(values = values, q = p.adjust(pmin(ps, 1), "BH"))
+  list(values = values, index = index, q = p.adjust(pmin(ps, 1), "BH"))
 }
 
 # Extent of each labelled cluster in resels: voxels / prod(fwhm), or, with
@@ -213,14 +219,48 @@ statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
   }, numeric(1))
 }
 
+# Stop unless RPVImg is an image on the grid of x (same dimensions, spacing,
+# origin and direction): it is read voxel by voxel against clusters of x.
+# Origin offsets are measured in voxels along each axis.
+.int_checkRPVGrid <- function(x, RPVImg) {
+  if (!is.antsImage(RPVImg)) {
+    stop("RPVImg must be an antsImage")
+  }
+  sp <- antsGetSpacing(x)
+  dr <- antsGetDirection(x)
+  ok <- identical(as.integer(dim(x)), as.integer(dim(RPVImg))) &&
+    all(abs(antsGetSpacing(RPVImg) - sp) <= 1e-4 * sp) &&
+    max(abs(antsGetDirection(RPVImg) - dr)) <= 1e-4 &&
+    all(abs(crossprod(dr, antsGetOrigin(RPVImg) - antsGetOrigin(x))) <=
+      1e-3 * sp)
+  if (!ok) {
+    stop(
+      "RPVImg is not on the same grid (dimensions, spacing, origin and ",
+      "direction) as x; resample it to x first"
+    )
+  }
+  invisible(TRUE)
+}
+
 # Every cluster of x at height u (finite voxels only, any size): labels,
 # voxel counts, extents in resels, uncorrected extent p-values and their
 # BH-adjusted q-values.  Used both to choose the cFDR extent and to report
 # Pfdr in rftResults(), with the same extent model.
 .int_clusterFDR <- function(x, u, D, n, resels, df, fieldType, vox2res,
                             RPVImg = NULL, verbose = FALSE) {
-  clust <- labelClusters(.int_finiteField(x),
-    minClusterSize = 1, minThresh = u, maxThresh = Inf
+  if (!is.null(RPVImg)) {
+    RPVImg <- check_ants(RPVImg)
+    .int_checkRPVGrid(x, RPVImg)
+  }
+  # label the binary image of finite voxels at or above u, so that a
+  # non-finite voxel is never part of a cluster whatever u is; clusters use
+  # full connectivity (8 neighbours in 2D, 26 in 3D), as the local maxima
+  # do, so every cluster contains its own highest peak
+  xarr <- as.array(x)
+  above <- is.finite(xarr) & xarr >= u
+  clust <- labelClusters(as.antsImage(above * 1, reference = x),
+    minClusterSize = 1, minThresh = 0.5, maxThresh = 1.5,
+    fullyConnected = TRUE
   )
   carr <- as.array(clust)
   labels <- sort(unique(carr[carr > 0]))
@@ -263,13 +303,18 @@ statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
 # Non-finite voxels (NA, NaN, Inf, -Inf) are treated as absent, like voxels
 # outside the image: they are never peaks, never join a plateau, and never
 # stop a finite neighbour from being a peak.
-.int_localMaxima <- function(arr, u) {
+#
+# With index = TRUE, a list of the values and, for each peak, the linear
+# index of one of its voxels, so a peak can be located rather than matched
+# by height.
+.int_localMaxima <- function(arr, u, index = FALSE) {
   d <- dim(arr)
   if (is.null(d)) d <- length(arr)
   D <- length(d)
   v <- as.vector(arr)
   cand <- which(is.finite(v) & v >= u)
   if (length(cand) == 0) {
+    if (index) return(list(values = numeric(0), index = integer(0)))
     return(numeric(0))
   }
   # pad by one voxel on every side; absent (padding or non-finite) = -Inf
@@ -303,5 +348,9 @@ statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
     if (identical(lab, old)) break
   }
   peaklabs <- setdiff(unique(lab), unique(lab[dominated]))
-  cv[match(peaklabs, lab)]
+  first <- match(peaklabs, lab)
+  if (index) {
+    return(list(values = cv[first], index = cand[first]))
+  }
+  cv[first]
 }

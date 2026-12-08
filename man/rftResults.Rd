@@ -90,9 +90,13 @@ Both cluster-level and peak-level statistics are described by the
 uncorrected
  p-value along with the FDR and FWE corrected p-values for each cluster.
 Peak-level statistics are described by the maximum statistical value in each
-cluster and the comparable Z statistic. The peak-level FDR values are
-Benjamini-Hochberg adjusted over one maximum per reported cluster, unlike
-SPM's peak table, which can list several local maxima within a cluster. The ClusterStats table also contains
+cluster and the comparable Z statistic. Clusters are connected components
+of the finite voxels at or above the threshold with full connectivity (8
+neighbours in 2D, 26 in 3D). The peak-level FDR value of a cluster is that
+of its highest local maximum, Benjamini-Hochberg adjusted over all local
+maxima above the reference height (the primary height for \code{"pFDR"},
+otherwise the threshold); the table lists one peak per cluster, unlike
+SPM's, which can list several. The ClusterStats table also contains
 coordinates for each cluster and the number of voxels therein. By default
 \code{threshType = "pRFT"} and pval=.05. Alternatively, the user may use a
 specific numeric value for threshTypeolding the statistical field.
