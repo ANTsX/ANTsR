@@ -57,6 +57,12 @@
   pooled over the mask for a global estimate; a single image is
   standardized within the mask first, so the FWHM no longer scales with
   the image intensity.
+  Its `RPVImg` now has the mask's origin, spacing and direction (it was
+  always at origin 0 with unit spacing, so `rftResults()` rejected it for
+  any other mask) and is floating point even for an integer mask.
+* FIX: `statFieldThresh(threshType = "pRFT" / "cRFT")` returns the lowest
+  height whose corrected p-value is at most `pval`; stepping down by 0.01
+  returned one step too low (e.g. a corrected p of 0.0512 for 0.05).
 
 # ANTsR 0.7.0
 

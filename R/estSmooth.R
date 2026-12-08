@@ -70,7 +70,7 @@ estSmooth <- function(x, mask, rdf, scaleResid = TRUE, sample = NULL, verbose = 
     stop("Must specify mask.")
   }
   D <- mask@dimension
-  if (any(is.na(x))) {
+  if (anyNA(if (is.antsImage(x)) as.array(x) else x)) {
     x[is.na(x)] <- 0
   }
   # create iterators---------------------------------------------------------
@@ -232,7 +232,12 @@ estSmooth <- function(x, mask, rdf, scaleResid = TRUE, sample = NULL, verbose = 
   # make RPV Image-------------------------------------------------------------
   rpv[rpv < 0] <- 0
   rpv <- sqrt(rpv / (4 * log(2))^D)
-  RPVImg <- as.antsImage(rpv * maskar)
+  # on the mask's grid (origin, spacing and direction), as a floating-point
+  # image whatever the mask's pixel type, so it lines up with images on it
+  RPVImg <- as.antsImage(rpv * maskar,
+    pixeltype = "float", spacing = antsGetSpacing(mask),
+    origin = antsGetOrigin(mask), direction = antsGetDirection(mask)
+  )
   # estimate fwhm--------------------------------------------------------------
   xyz <- sqrt((xyz) / (4 * log(2)))
   nvox <- sum(m3)

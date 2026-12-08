@@ -267,3 +267,40 @@ test_that("getCentroids keeps every label when there is no background", {
   img <- as.antsImage(array(rep(1:2, each = 8), c(4, 4)))
   expect_equal(nrow(getCentroids(img)), 2)
 })
+
+test_that("estSmooth RPVImg is on the mask's grid and usable by rftResults", {
+  set.seed(4)
+  mask <- makeImage(c(10, 10, 10), 1, pixeltype = "unsigned int")
+  antsSetOrigin(mask, c(10, -3, 4))
+  antsSetSpacing(mask, c(2, 2, 3))
+  es <- estSmooth(matrix(rnorm(8 * 1000), nrow = 8), mask,
+    rdf = 6, verbose = FALSE
+  )
+  expect_equal(antsGetOrigin(es$RPVImg), c(10, -3, 4))
+  expect_equal(antsGetSpacing(es$RPVImg), c(2, 2, 3))
+  expect_equal(es$RPVImg@pixeltype, "float")
+  a <- array(0, c(10, 10, 10))
+  a[3:5, 3:5, 3:5] <- 5
+  x <- as.antsImage(a, reference = antsImageClone(mask, "float"))
+  res <- resels(mask, es$fwhm)
+  expect_no_error(
+    rftResults(x, res, es$fwhm, c(1, 20), "T",
+      RPVImg = es$RPVImg, threshType = 4
+    )
+  )
+})
+
+test_that("RFT cutoffs do not overshoot the requested alpha", {
+  timg <- make_stat_image()
+  res <- resels(makeImage(c(10, 10, 10), 1), c(1, 1, 1))
+  for (tt in c("pRFT", "cRFT")) {
+    u <- statFieldThresh(timg, .05, 2, 1, c(1, 1, 1), res, c(1, 20), "T", tt)
+    k <- if (tt == "cRFT") 2 else 0
+    a <- function(h) {
+      rftPval(D = 3, c = 1, k = k, u = h, n = 1, resels = res,
+        df = c(1, 20), fieldType = "T")$Pcor
+    }
+    expect_lte(a(u), .05)
+    expect_gt(a(u - 1e-6), .05 - 1e-4) # and is (nearly) the lowest such u
+  }
+})

@@ -101,25 +101,31 @@ statFieldThresh <- function(x, pval, nvox, n, fwhm, resels, df,
   k <- nvox * vox2res
   # RFT based thresholding ------------------------------------------------------------------------------------------
   if (threshType == "cRFT" | threshType == "pRFT") {
+    kk <- if (threshType == "cRFT") k else 0
+    alphaAt <- function(u) {
+      rftPval(D = D, c = 1, k = kk, u = u, n = n, resels = resels, df = df,
+        fieldType = fieldType)$Pcor
+    }
     # start from the largest finite value: an Inf voxel would never step down
     xfin <- as.array(x)
-    u <- max(xfin[is.finite(xfin)])
-    if (threshType == "cRFT") {
-      alpha <- rftPval(D = D, c = 1, k = k, u = u, n = n, resels = resels, df = df, fieldType = fieldType)$Pcor
-    } else if (threshType == "pRFT") {
-      alpha <- rftPval(D = D, c = 1, k = 0, u = u, n = n, resels = resels, df = df, fieldType = fieldType)$Pcor
-    }
-    if (alpha > pval) {
+    hi <- max(xfin[is.finite(xfin)])
+    if (alphaAt(hi) > pval) {
       stop("No voxels survive threshold given the parameters")
     }
-    while (alpha < pval) {
-      u <- u - .01
-      if (threshType == "cRFT") {
-        alpha <- rftPval(D = D, c = 1, k = k, u = u, n = n, resels = resels, df = df, fieldType = fieldType)$Pcor
-      } else if (threshType == "pRFT") {
-        alpha <- rftPval(D = D, c = 1, k = 0, u = u, n = n, resels = resels, df = df, fieldType = fieldType)$Pcor
-      }
+    # walk down in steps of .01 to the first height whose corrected p-value
+    # reaches pval, then bisect that step: u is the lowest height found with
+    # a corrected p-value of at most pval (stepping alone overshot it)
+    lo <- hi - .01
+    while (isTRUE(alphaAt(lo) <= pval)) {
+      hi <- lo
+      lo <- lo - .01
     }
+    for (i in seq_len(60)) {
+      mid <- (lo + hi) / 2
+      if (mid <= lo || mid >= hi) break
+      if (isTRUE(alphaAt(mid) <= pval)) hi <- mid else lo <- mid
+    }
+    u <- hi
 
     # FDR based thresholding ------------------------------------------------------------------------------------------
   } else if (threshType == "cFDR" | threshType == "pFDR") {

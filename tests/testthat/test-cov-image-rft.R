@@ -87,9 +87,9 @@ test_that("statFieldThresh RFT thresholds", {
   res <- c(1, 3, 5, 5)
   u <- statFieldThresh(x, 0.05, 10, 1, c(1, 1, 1), res, c(1, 20), "T", "pRFT")
   expect_true(u < 8 && u > 0)
-  # the threshold is where the corrected p first reaches 0.05
-  expect_gte(rftPval(3, 1, 0, u, 1, res, c(1, 20), "T")$Pcor, 0.05)
-  expect_lt(rftPval(3, 1, 0, u + 0.01, 1, res, c(1, 20), "T")$Pcor, 0.05)
+  # the threshold is the lowest height whose corrected p is at most 0.05
+  expect_lte(rftPval(3, 1, 0, u, 1, res, c(1, 20), "T")$Pcor, 0.05)
+  expect_gt(rftPval(3, 1, 0, u - 0.01, 1, res, c(1, 20), "T")$Pcor, 0.05)
   res2 <- c(1, 20, 150, 400)
   uc <- statFieldThresh(x, 0.05, 10, 1, c(1, 1, 1), res2, c(1, 10), "T", "cRFT")
   expect_true(uc < 8 && uc > 0)
