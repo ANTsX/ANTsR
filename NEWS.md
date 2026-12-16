@@ -207,6 +207,8 @@ are the ones most likely to change your results.
 * BREAKING: `segmentationRefinement.predict()` labels a voxel background
   unless some label's probability exceeds 0.5 (any non-zero probability kept
   the whole dilated region), so refined segmentations are usually smaller.
+* FIX: `plotBasicNetwork()` uses `rgl::bg3d()` instead of `rgl::rgl.bg()`,
+  which is defunct in current rgl, so it no longer errors before plotting.
 * FIX: `sparseDecom(verbose = TRUE)` no longer overwrites `varex` with the
   reconstruction correlation, which is returned as
   `meanReconstructionCorrelation`.
