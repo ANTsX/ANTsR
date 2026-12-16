@@ -5,8 +5,9 @@
 #'
 #' @param img 4D antsImage
 #' @param fixed target fixed image
-#' @param moreaccurate 0, 1 or 2 with higher values being more accurate
-#'  (use 2 for real applications, 0 for testing)
+#' @param moreaccurate 0, 1, 2 or 3 with higher values being more accurate
+#'  (use 2 for real applications, 0 for testing), or
+#'  \code{"intraSubjectBOLD"}
 #' @param txtype Transformation type
 #' @param verbose verbosity boolean
 #'
@@ -36,6 +37,14 @@
                                moreaccurate = 1,
                                txtype = "Affine",
                                verbose = FALSE) {
+  # any other value ran no registration and failed later with an
+  # unhelpful "'names' attribute" error
+  levels <- c("0", "1", "2", "3", "intraSubjectBOLD")
+  if (length(moreaccurate) != 1 || is.na(moreaccurate) ||
+    !(as.character(moreaccurate) %in% levels)) {
+    stop("'moreaccurate' must be one of 0, 1, 2, 3 or \"intraSubjectBOLD\"",
+      call. = FALSE)
+  }
   if (is.character(img)) {
     if (length(img) != 1) {
       print("'img' should be only one filename")

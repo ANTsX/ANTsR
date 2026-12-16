@@ -210,6 +210,10 @@ are the ones most likely to change your results.
 * FIX: `sparseDecom(verbose = TRUE)` no longer overwrites `varex` with the
   reconstruction correlation, which is returned as
   `meanReconstructionCorrelation`.
+* FIX: `.motion_correction()` (and the fMRI/ASL functions that call it)
+  errors clearly when `moreaccurate` is not 0, 1, 2, 3 or
+  `"intraSubjectBOLD"`; such a value ran no motion correction and failed
+  with an unhelpful "'names' attribute" error.
 * FIX: `antsImageHeaderInfo()` no longer reads the whole image first to
   protect against files ITK cannot identify (it was slow and rejected a
   MetaImage header whose data file is missing): since ANTsRCore 0.8.6 the
