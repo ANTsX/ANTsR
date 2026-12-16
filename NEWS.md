@@ -207,6 +207,11 @@ are the ones most likely to change your results.
 * BREAKING: `segmentationRefinement.predict()` labels a voxel background
   unless some label's probability exceeds 0.5 (any non-zero probability kept
   the whole dilated region), so refined segmentations are usually smaller.
+* FIX: `segmentationRefinement.train()` and `segmentationRefinement.predict()`
+  work with xgboost >= 2: training failed with "unsupported type", and
+  prediction assumed the xgboost 1.x layout of the probabilities. Results with
+  xgboost >= 2 differ somewhat from xgboost 1.x because of xgboost's own
+  changed defaults.
 * FIX: `sparseDecom(verbose = TRUE)` no longer overwrites `varex` with the
   reconstruction correlation, which is returned as
   `meanReconstructionCorrelation`.

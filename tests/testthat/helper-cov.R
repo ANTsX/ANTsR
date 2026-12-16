@@ -23,14 +23,6 @@ skip_on_known_error <- function(code, pattern, reason) {
   })
 }
 
-# segmentationRefinement.train/predict use the xgboost < 2 R API; with
-# xgboost >= 2 they fail in xgb.DMatrix ("unsupported type") (package bug).
-skip_if_new_xgboost <- function() {
-  skip_if_not_installed("xgboost")
-  skip_if(utils::packageVersion("xgboost") >= "2.0.0",
-    "segmentationRefinement uses the xgboost < 2 API")
-}
-
 # Assert the INTENDED behavior of code that has a known package bug.  While the
 # bug exists the expectations fail (or the code errors) and the test is skipped
 # with `bug`; once it is fixed the same expectations run and pass, so the test
