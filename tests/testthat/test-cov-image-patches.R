@@ -185,12 +185,10 @@ test_that("extractImagePatchCoordinates returns index and physical coordinates",
 })
 
 test_that("extractImagePatchCoordinates 2D returns every patch with 'all'", {
-  expect_intended_despite_bug({
-    img <- makeImage(c(10, 12), 1)
-    a2d <- extractImagePatchCoordinates(image = img, patchSize = c(3, 3), physicalCoordinates = FALSE)
-    # like the 3D branch: one row per patch, (10-3+1) * (12-3+1) = 80
-    expect_equal(dim(a2d), c(80, 2))
-    expect_equal(unname(a2d[1, ]), c(1, 1))
-    expect_equal(unname(a2d[nrow(a2d), ]), c(8, 10))
-  }, "the 2D 'all' branch never increments its counter, so only one coordinate is returned")
+  img <- makeImage(c(10, 12), 1)
+  a2d <- extractImagePatchCoordinates(image = img, patchSize = c(3, 3), physicalCoordinates = FALSE)
+  # like the 3D branch: one row per patch, (10-3+1) * (12-3+1) = 80
+  expect_equal(dim(a2d), c(80, 2))
+  expect_equal(unname(a2d[1, ]), c(1, 1))
+  expect_equal(unname(a2d[nrow(a2d), ]), c(8, 10))
 })
