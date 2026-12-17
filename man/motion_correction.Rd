@@ -17,8 +17,9 @@
 
 \item{fixed}{target fixed image}
 
-\item{moreaccurate}{0, 1 or 2 with higher values being more accurate
-(use 2 for real applications, 0 for testing)}
+\item{moreaccurate}{0, 1, 2 or 3 with higher values being more accurate
+(use 2 for real applications, 0 for testing), or
+\code{"intraSubjectBOLD"}}
 
 \item{txtype}{Transformation type}
 
