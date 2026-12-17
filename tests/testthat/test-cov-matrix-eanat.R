@@ -135,11 +135,7 @@ test_that("eanatSelect and eanatDef produce sparse pseudo-eigenvectors", {
 
 test_that("networkEiganat decomposes data and validates mask handling", {
   mat <- eanat_mat(seed = 30)
-  ne <- skip_on_known_error(
-    quiet(networkEiganat(mat, nvecs = 2, its = 2, verbose = TRUE)),
-    "infinite or missing values",
-    "networkEiganat produces non-finite values with this BLAS"
-  )
+  ne <- quiet(networkEiganat(mat, nvecs = 2, its = 2, verbose = TRUE))
   expect_equal(dim(ne$u), c(20, 2))
   expect_equal(dim(ne$v), c(30, 2))
   expect_equal(dim(ne$myrecon), dim(mat))
@@ -149,6 +145,12 @@ test_that("networkEiganat decomposes data and validates mask handling", {
     prior = matrix(rnorm(60), 30, 2), verbose = TRUE))
   expect_equal(nrow(ne2$X), 5)
   expect_true(all(colSums(ne2$v != 0) <= 9))
+  # a column of v sparsified to all zeros is aliased in the regression
+  # update; it used to give NA coefficients and a whiten() error
+  ne3 <- networkEiganat(eanat_mat(seed = 18), nvecs = 2, its = 2)
+  expect_true(all(is.finite(ne3$u)))
+  expect_true(all(is.finite(ne3$v)))
+  expect_true(all(is.finite(ne3$myrecon)))
   # supplying an antsImage mask fails inside .eanatsparsify (bug)
   expect_error(networkEiganat(mat, nvecs = 2, its = 1,
     mask = makeImage(c(5, 6), 1)), "not interpretable as logical")

@@ -214,6 +214,9 @@ are the ones most likely to change your results.
   protect against files ITK cannot identify (it was slow and rejected a
   MetaImage header whose data file is missing): since ANTsRCore 0.8.6 the
   header reader errors instead of crashing R on such files.
+* FIX: `networkEiganat()` no longer fails with "infinite or missing values"
+  when sparsification zeroes a column of `v`: the aliased regression
+  coefficient is 0 instead of NA.
 
 ## Optimizers
 

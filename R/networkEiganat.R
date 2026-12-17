@@ -149,6 +149,10 @@ networkEiganat <- function(
         # if ( abs(sparseness[1]) < 1 ) usol <- .conjGradS(A = v, x_k = tt, b_in = c(X[a,
         # ]), sp = sparseness[1]) else
         usol <- as.numeric(coefficients(lm(c(X[a, ]) ~ v))[2:(ncol(v) + 1)])
+        # an all-zero (or collinear) column of v is aliased and lm()
+        # returns NA for it; give it no weight instead of an NA that
+        # breaks whiten() below
+        usol[is.na(usol)] <- 0
         u[a, ] <- usol
       }
     }
