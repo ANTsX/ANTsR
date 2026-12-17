@@ -477,7 +477,9 @@ segmentationRefinement.train <- function(
     modelData <- modelDataPerLabel
     modelData$Labels <- NULL
     modelData <- as.matrix(modelData)
-    modelLabels <- as.character(modelDataPerLabel$Labels)
+    # the class values (0 to 3) are the 0-based class indices xgboost
+    # expects; xgboost >= 2 rejects character labels
+    modelLabels <- as.numeric(as.character(modelDataPerLabel$Labels))
 
     modelDataPerLabelXgb <- xgboost::xgb.DMatrix(modelData, label = modelLabels)
 
@@ -493,13 +495,15 @@ segmentationRefinement.train <- function(
     #                             eta = 0.3, objective = "multi:softprob",
     # num_class = 4 )
     #
+    # parameter names valid for both xgboost < 2 and >= 2, which drops
+    # `silent` and passing parameters through `...`
     paramXgb <- list(
-      max.depth = 6, eta = 0.3, silent = 0,
+      max_depth = 6, eta = 0.3, nthread = 2,
       objective = "multi:softprob",
       num_class = length(binaryLabelSet)
     )
     modelXgb <- xgboost::xgb.train(paramXgb, modelDataPerLabelXgb,
-      nrounds = 2, nthread = 2, verbose = 0
+      nrounds = 2, verbose = 0
     )
 
     labelModels[[l]] <- modelXgb
@@ -890,10 +894,13 @@ segmentationRefinement.predict <- function(
       labelModels[[l]],
       subjectDataPerLabel
     )
-    subjectProbabilitiesPerLabel <- matrix(
-      subjectProbabilitiesPerLabelVector,
-      ncol = 4, byrow = TRUE
-    )
+    # xgboost < 2 returns the class probabilities as one vector, row by
+    # row; xgboost >= 2 already returns a (voxels x classes) matrix
+    subjectProbabilitiesPerLabel <- if (is.matrix(subjectProbabilitiesPerLabelVector)) {
+      subjectProbabilitiesPerLabelVector
+    } else {
+      matrix(subjectProbabilitiesPerLabelVector, ncol = 4, byrow = TRUE)
+    }
 
     #   ** randomForest prediction **
     #  subjectProbabilitiesPerLabel <- predict( labelModels[[l]],
